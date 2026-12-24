@@ -20,7 +20,6 @@ import {
 
 window.__EXPERT_BOOTED__ = true;
 
-// Cấu hình Firebase dự án danh-gia-chuyen-gia
 const firebaseConfig = {
   apiKey: "AIzaSyDhlUU3XIV2I2diaaQQ4NQ4MihOAv_Dzek",
   authDomain: "danh-gia-chuyen-gia.firebaseapp.com",
@@ -54,7 +53,6 @@ const SCORE_LEVELS = [
   { value: 4, label: "Rất phù hợp" }
 ];
 
-// Helpers
 function isCoordinatorEmail(email) {
   return Boolean(email && COORDINATOR_EMAILS.includes(String(email).trim().toLowerCase()));
 }
@@ -85,8 +83,7 @@ function getProfileSpecialty(p) { return String(p?.specialty || "").trim(); }
 function getProfileOrg(p) { return String(p?.org || p?.workplace || "").trim(); }
 
 function getScoreValue(ratingsObj, itemId) {
-  const raw = ratingsObj?.[itemId];
-  const n = Number(raw);
+  const n = Number(ratingsObj?.[itemId]);
   return [1, 2, 3, 4].includes(n) ? n : 0;
 }
 
@@ -156,7 +153,6 @@ let currentUser = null;
 let userProfile = null;
 let configData = {
   title: DEFAULT_TOOL_NAME,
-  version: "T-12",
   configVersion: 1,
   isOpen: true,
   items: []
@@ -180,6 +176,11 @@ function showScreen(id) {
   ["loading-screen", "login-screen", "profile-setup-screen", "workspace-wrapper"].forEach(s => {
     document.getElementById(s)?.classList.toggle("hidden", s !== id);
   });
+}
+
+function updateUserHeader(displayName, email) {
+  document.getElementById("user-display-name").textContent = displayName || email || "—";
+  document.getElementById("user-display-email").textContent = email || "";
 }
 
 function showRuntimeError(msg) {
@@ -312,7 +313,6 @@ function setFilter(filterKey) {
 
 function renderBanners() {
   applyToolNameToUI(configData.title);
-  document.getElementById("version-badge").textContent = configData.version || "T-12";
   document.getElementById("lock-banner").classList.toggle("hidden", configData.isOpen !== false);
   const subBanner = document.getElementById("submitted-banner");
   if (isLockedBySubmission) {
@@ -553,7 +553,6 @@ function subscribeRealtimeConfig() {
       const raw = snap.exists() ? snap.data() : {};
       const incoming = {
         title: raw.title || DEFAULT_TOOL_NAME,
-        version: raw.version || "T-12",
         configVersion: raw.configVersion || 1,
         isOpen: raw.isOpen !== false,
         items: normalizeItems(raw.items)
@@ -561,7 +560,6 @@ function subscribeRealtimeConfig() {
 
       const sig = JSON.stringify({
         title: incoming.title,
-        version: incoming.version,
         isOpen: incoming.isOpen,
         items: incoming.items
       });
@@ -628,14 +626,14 @@ async function saveProfileDoc({ fullName, degree, specialty, org }) {
   };
   await setDoc(doc(db, "beaton_users", currentUser.uid), payload, { merge: true });
   userProfile = payload;
-  document.getElementById("user-display-name").textContent = payload.displayName || currentUser.email;
+  updateUserHeader(payload.displayName, currentUser.email);
 }
 
 window.retryLoadData = async () => {
   hideRuntimeError();
   if (!currentUser) return;
-  await loadUserDraft();
   subscribeRealtimeConfig();
+  await loadUserDraft();
 };
 
 window.handleGoogleLogin = async () => {
@@ -663,6 +661,7 @@ window.handleLogout = async () => {
   clearTimeout(saveTimer);
   if (unsubConfig) { unsubConfig(); unsubConfig = null; }
   lastConfigSignature = "";
+  document.getElementById("link-coordinator")?.classList.add("hidden");
   await signOut(auth);
 };
 
@@ -815,7 +814,7 @@ window.handleUnlockRevise = async () => {
   renderBanners();
   renderTable();
   await persistDraftNow();
-  showToast("Đã mở khóa chỉnh sửa. Bản đã gửi trước đó vẫn được lưu nguyên vẹn.", "info");
+  showToast("Đã mở khóa chỉnh sửa. Bản đánh giá đã gửi trước đó vẫn được lưu nguyên vẹn.", "info");
 };
 
 window.handleSubmitClick = () => {
@@ -847,7 +846,7 @@ window.handleSubmitClick = () => {
   }).length;
 
   showConfirm({
-    title: "Xác nhận gửi đánh giá",
+    title: "Xác nhận gửi bản đánh giá",
     message: `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục${reviseCount ? ` (trong đó ${reviseCount} mục có góp ý chỉnh sửa)` : ""}.\nSau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`,
     okText: "Xác nhận gửi",
     onConfirm: async () => {
@@ -873,7 +872,6 @@ window.handleSubmitClick = () => {
         email: currentUser.email,
         profile: profileSnap,
         projectTitle: configData.title || "",
-        version: configData.version || "",
         configVersion: configData.configVersion || 1,
         itemCount: itemsSnapshot.length,
         itemsSnapshot,
@@ -906,8 +904,8 @@ window.handleSubmitClick = () => {
 
       renderBanners();
       renderTable();
-      document.getElementById("save-status").textContent = `Đã nộp lúc ${formatTimeVN(new Date())}`;
-      showToast("Đã gửi đánh giá thành công!", "success");
+      document.getElementById("save-status").textContent = `Đã gửi lúc ${formatTimeVN(new Date())}`;
+      showToast("Đã gửi bản đánh giá thành công!", "success");
     }
   });
 };
@@ -937,14 +935,13 @@ window.exportMyExcel = () => {
     .replace(/[^a-zA-Z0-9\u00C0-\u024F\u1EA0-\u1EF9 ]/g, "")
     .trim()
     .replace(/\s+/g, "_");
-  XLSX.writeFile(wb, `DanhGiaChuyenGia_${safeName}_${todayISO()}.xlsx`);
+  XLSX.writeFile(wb, `BanDanhGia_${safeName}_${todayISO()}.xlsx`);
 };
 
 document.querySelectorAll(".filter-btn").forEach(btn => {
   btn.addEventListener("click", () => setFilter(btn.dataset.filter));
 });
 
-// Không bao giờ treo quá 4 giây nếu Auth không phản hồi
 let authResolved = false;
 setTimeout(() => {
   if (!authResolved) showScreen("login-screen");
@@ -955,6 +952,7 @@ onAuthStateChanged(auth, async (user) => {
   currentUser = user;
   if (unsubConfig) { unsubConfig(); unsubConfig = null; }
   lastConfigSignature = "";
+  document.getElementById("link-coordinator")?.classList.add("hidden");
 
   if (!user) {
     showScreen("login-screen");
@@ -976,14 +974,14 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
 
-    document.getElementById("user-display-name").textContent = formatDisplayName(userProfile) || user.email;
+    updateUserHeader(formatDisplayName(userProfile), user.email);
     document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
     showScreen("workspace-wrapper");
     subscribeRealtimeConfig();
     await loadUserDraft();
   } catch (err) {
     console.error("Auth init error:", err);
-    document.getElementById("user-display-name").textContent = user.displayName || user.email;
+    updateUserHeader(user.displayName, user.email);
     document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
     showScreen("workspace-wrapper");
     subscribeRealtimeConfig();
