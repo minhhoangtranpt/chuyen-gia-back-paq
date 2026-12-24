@@ -135,6 +135,8 @@ provider.setCustomParameters({ prompt: "select_account" });
 // State
 let currentUser = null;
 let userProfile = null;
+let workspaceRendered = false;
+let activeTab = "overview";
 let configData = {
   title: DEFAULT_TOOL_NAME,
   configVersion: 1,
@@ -240,6 +242,208 @@ function tsToMs(val) {
   return Number.isNaN(d.getTime()) ? 0 : d.getTime();
 }
 
+function ensureWorkspaceShell() {
+  if (workspaceRendered) return;
+  const main = document.getElementById("app-content");
+  main.innerHTML = `
+    <div class="space-y-4">
+      <!-- Thanh điều hướng Tabs -->
+      <div class="bg-white rounded-2xl border border-sky-200 shadow-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-tab="overview" onclick="switchTab('overview')" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 text-white transition">Tổng quan &amp; CVI</button>
+          <button type="button" data-tab="experts" onclick="switchTab('experts')" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Thành viên &amp; Bản đánh giá</button>
+          <button type="button" data-tab="items" onclick="switchTab('items')" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Chỉnh sửa bộ công cụ &amp; mục</button>
+          <button type="button" data-tab="export" onclick="switchTab('export')" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Xuất báo cáo Excel</button>
+        </div>
+        <a href="./expert.html" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
+          Trang chuyên gia
+        </a>
+      </div>
+
+      <!-- TAB 1: TỔNG QUAN & CVI -->
+      <section id="tab-overview" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+            <div class="text-xs font-semibold text-sky-700">Chuyên gia đã gửi / Đang chấm</div>
+            <div id="kpi-experts" class="text-2xl font-extrabold text-sky-950 mt-1">0 / 0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+            <div class="text-xs font-semibold text-sky-700">Số mục đang đánh giá</div>
+            <div id="kpi-item-count" class="text-2xl font-extrabold text-sky-950 mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+            <div class="text-xs font-semibold text-sky-700">Điểm trung bình toàn bộ (1–4)</div>
+            <div id="kpi-mean" class="text-2xl font-extrabold text-sky-950 mt-1">—</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+            <div class="text-xs font-semibold text-sky-700">S-CVI/Ave &nbsp;/&nbsp; S-CVI/UA</div>
+            <div id="kpi-scvi" class="text-2xl font-extrabold text-sky-950 mt-1">—</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm px-5 py-3.5">
+          <div id="scvi-breakdown" class="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-sky-950"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-14 border-r border-sky-200">STT</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-[26%] border-r border-sky-200">TIẾNG ANH</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-[26%] border-r border-sky-200">TIẾNG VIỆT</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-20 border-r border-sky-200">Số CG</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-28 border-r border-sky-200">Điểm TB (±SD)</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-24 border-r border-sky-200">Chọn 3–4</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-24 border-r border-sky-200">I-CVI</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-20">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody id="cvi-tbody" class="divide-y divide-sky-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: THÀNH VIÊN & BẢN ĐÁNH GIÁ -->
+      <section id="tab-experts" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <label class="flex items-center gap-2 cursor-pointer text-sm font-semibold text-sky-950">
+            <input id="chk-latest-only" type="checkbox" checked class="w-4 h-4 rounded accent-sky-500" />
+            Chỉ hiển thị bản đánh giá mới nhất của mỗi chuyên gia
+          </label>
+          <div id="expert-stats-line" class="text-xs sm:text-sm font-medium text-sky-800"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+          <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-3">
+            <h2 class="text-sm font-bold">Danh sách chuyên gia đã đăng nhập</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr class="bg-sky-50 text-sky-950 border-b border-sky-200">
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-14 border-r border-sky-100">STT</th>
+                  <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-100">Chuyên gia</th>
+                  <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-100">Chuyên ngành</th>
+                  <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-100">Đơn vị công tác</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase border-r border-sky-100">Trạng thái</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase border-r border-sky-100">Tiến độ</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase">Cập nhật gần nhất</th>
+                </tr>
+              </thead>
+              <tbody id="roster-tbody" class="divide-y divide-sky-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+          <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-3">
+            <h2 class="text-sm font-bold">Lịch sử bản đánh giá chính thức (không thể xóa)</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr class="bg-sky-50 text-sky-950 border-b border-sky-200">
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-14 border-r border-sky-100">STT</th>
+                  <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-100">Chuyên gia</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase border-r border-sky-100">Số mục</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase border-r border-sky-100">Điểm TB</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase border-r border-sky-100">Thời gian gửi</th>
+                  <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-20">Xem</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-sky-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CHỈNH SỬA BỘ CÔNG CỤ & MỤC -->
+      <section id="tab-items" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-5 space-y-4">
+          <div>
+            <label for="cfg-title" class="block text-xs font-semibold text-sky-950 mb-1.5">Tên bộ công cụ (tự đồng bộ lên Header trang Điều phối &amp; Chuyên gia)</label>
+            <input id="cfg-title" type="text" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sky-100">
+            <label class="flex items-center gap-2 cursor-pointer text-sm font-semibold text-sky-950">
+              <input id="cfg-is-open" type="checkbox" class="w-4 h-4 rounded accent-sky-500" />
+              Đang mở cho hội đồng chuyên gia chấm điểm
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="addItemRow()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 transition">+ Thêm mục</button>
+              <button type="button" onclick="openPasteModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Dán từ Excel</button>
+              <button id="btn-save-config" type="button" onclick="saveConfig()" class="px-4 py-1.5 text-xs font-bold rounded-lg bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white shadow-sm transition">Lưu &amp; Cập nhật ngay</button>
+            </div>
+          </div>
+
+          <div class="text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3.5 py-2.5">
+            Khi nhấn <strong>Lưu &amp; Cập nhật ngay</strong>, tên bộ công cụ ở header và danh sách mục sẽ tự động đồng bộ tức thì sang trang Hội đồng chuyên gia (giữ nguyên điểm đã chấm của các mục không bị xóa).
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-16 border-r border-sky-200">STT</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-[41%] border-r border-sky-200">TIẾNG ANH</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-[41%] border-r border-sky-200">TIẾNG VIỆT</th>
+                  <th class="px-3 py-3 text-center text-xs font-bold uppercase w-32">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="config-items-tbody" class="divide-y divide-sky-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: XUẤT BÁO CÁO EXCEL -->
+      <section id="tab-export" class="hidden">
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden max-w-3xl">
+          <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-3.5">
+            <h2 class="text-sm font-bold">Xuất báo cáo Excel tổng hợp</h2>
+          </div>
+          <div class="p-5 space-y-4">
+            <p class="text-sm text-slate-600 leading-relaxed">
+              Mặc định xuất toàn bộ dữ liệu từ bản đánh giá mới nhất của từng chuyên gia vào 5 trang tính:
+              <strong class="text-sky-950">ThongTin_HoiDong</strong>,
+              <strong class="text-sky-950">TongHop_CVI</strong> (Điểm TB, SD, I-CVI, S-CVI/Ave, S-CVI/UA),
+              <strong class="text-sky-950">MaTran_Diem</strong>,
+              <strong class="text-sky-950">ChiTiet_GopY</strong> và
+              <strong class="text-sky-950">LichSu_Gui</strong>.
+            </p>
+            <div>
+              <button type="button" onclick="exportFullExcel()" class="px-5 py-2.5 text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition">
+                Xuất báo cáo Excel
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+  document.getElementById("chk-latest-only").addEventListener("change", renderExpertsAndHistory);
+  workspaceRendered = true;
+}
+
+window.switchTab = (tab) => {
+  activeTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    const active = b.dataset.tab === tab;
+    b.className = active
+      ? "tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 text-white transition"
+      : "tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition";
+  });
+  ["overview", "experts", "items", "export"].forEach(id => {
+    document.getElementById(`tab-${id}`)?.classList.toggle("hidden", id !== tab);
+  });
+};
+
 function getLatestSubmissionsByExpert() {
   const byUid = new Map();
   for (const rec of historyList) {
@@ -276,6 +480,7 @@ function computeStatsForItems(items, submissions) {
 }
 
 function renderOverview() {
+  if (!workspaceRendered) return;
   const items = configData.items || [];
   const latestSubs = getLatestSubmissionsByExpert();
   const draftOnlyCount = draftsList.filter(d => d.status !== "submitted" && !latestSubs.some(s => s.uid === d.uid)).length;
@@ -304,24 +509,24 @@ function renderOverview() {
 
   const tbody = document.getElementById("cvi-tbody");
   if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-sm text-slate-500">Chưa có bộ mục. Chuyển sang tab "Chỉnh sửa bộ công cụ &amp; mục" để thêm mục.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-sm text-slate-500">Chưa có bộ mục. Chuyển sang tab "Chỉnh sửa bộ công cụ &amp; mục" để thêm mục.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = rows.map(r => `
     <tr class="hover:bg-sky-50/40 transition-colors">
-      <td class="text-center text-sm font-bold text-sky-950">${r.stt}</td>
-      <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(r.item.en)}</td>
-      <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(r.item.vi)}</td>
-      <td class="text-center text-sm font-medium text-slate-700">${r.n}</td>
-      <td class="text-center">
-        <div class="text-sm font-bold text-sky-950">${r.mean !== null ? r.mean.toFixed(2) : "—"}</div>
+      <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${r.stt}</td>
+      <td class="px-3 py-3 align-middle text-slate-700 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(r.item.en)}</td>
+      <td class="px-3 py-3 align-middle font-medium text-sky-950 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(r.item.vi)}</td>
+      <td class="px-3 py-3 text-center align-middle font-medium text-slate-700 border-r border-sky-100">${r.n}</td>
+      <td class="px-3 py-3 text-center align-middle border-r border-sky-100">
+        <div class="font-bold text-sky-950">${r.mean !== null ? r.mean.toFixed(2) : "—"}</div>
         ${r.sd !== null ? `<div class="text-[11px] text-slate-500">± ${r.sd.toFixed(2)}</div>` : ""}
       </td>
-      <td class="text-center text-sm font-medium text-slate-700">${r.n > 0 ? `${r.agree}/${r.n}` : "—"}</td>
-      <td class="text-center text-sm font-bold text-sky-950">${r.icvi !== null ? r.icvi.toFixed(2) : "—"}</td>
-      <td class="text-center">
-        <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 btn-item-detail" data-item-id="${escapeHtml(r.item.id)}">Xem</button>
+      <td class="px-3 py-3 text-center align-middle font-medium text-slate-700 border-r border-sky-100">${r.n > 0 ? `${r.agree}/${r.n}` : "—"}</td>
+      <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${r.icvi !== null ? r.icvi.toFixed(2) : "—"}</td>
+      <td class="px-3 py-3 text-center align-middle">
+        <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition btn-item-detail" data-item-id="${escapeHtml(r.item.id)}">Xem</button>
       </td>
     </tr>
   `).join("");
@@ -349,13 +554,13 @@ function openItemDetailModal(itemId) {
     const color = val === 1 ? "text-rose-600" : val === 2 ? "text-amber-600" : val === 3 ? "text-sky-600" : val === 4 ? "text-emerald-600" : "text-slate-400";
     return `
       <tr>
-        <td>
-          <div class="text-sm font-bold text-sky-950">${escapeHtml(name)}</div>
+        <td class="px-3 py-2.5 align-middle border-r border-sky-100">
+          <div class="font-bold text-sky-950">${escapeHtml(name)}</div>
           <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
           ${extra ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(extra)}</div>` : ""}
         </td>
-        <td class="text-center text-sm font-bold ${color}">${val ? `${val} - ${getLevelLabel(val)}` : "—"}</td>
-        <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
+        <td class="px-3 py-2.5 text-center align-middle font-bold ${color} border-r border-sky-100">${val ? `${val} - ${getLevelLabel(val)}` : "—"}</td>
+        <td class="px-3 py-2.5 align-middle text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
       </tr>
     `;
   }).join("");
@@ -367,16 +572,16 @@ function openItemDetailModal(itemId) {
     </div>
     <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
       <div class="overflow-x-auto">
-        <table class="beaton-table" style="min-width: 680px;">
+        <table class="w-full border-collapse text-sm">
           <thead>
-            <tr>
-              <th style="width: 32%;">Chuyên gia</th>
-              <th style="width: 180px;">Mức độ phù hợp</th>
-              <th>Góp ý chỉnh sửa</th>
+            <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase w-[32%] border-r border-sky-200">Chuyên gia</th>
+              <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-44 border-r border-sky-200">Mức độ phù hợp</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase">Góp ý chỉnh sửa</th>
             </tr>
           </thead>
-          <tbody>
-            ${rowsHtml || `<tr><td colspan="3" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào gửi bản đánh giá.</td></tr>`}
+          <tbody class="divide-y divide-sky-100">
+            ${rowsHtml || `<tr><td colspan="3" class="px-4 py-6 text-center text-sm text-slate-500">Chưa có chuyên gia nào gửi bản đánh giá.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -386,6 +591,7 @@ function openItemDetailModal(itemId) {
 }
 
 function renderExpertsAndHistory() {
+  if (!workspaceRendered) return;
   const items = configData.items || [];
   const itemsCount = items.length;
   const latestSubs = getLatestSubmissionsByExpert();
@@ -433,19 +639,19 @@ function renderExpertsAndHistory() {
 
     return `
       <tr class="hover:bg-sky-50/40 transition-colors">
-        <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-        <td>
-          <div class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</div>
+        <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${i + 1}</td>
+        <td class="px-3 py-3 align-middle border-r border-sky-100">
+          <div class="font-semibold text-sky-950">${escapeHtml(name)}</div>
           <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
         </td>
-        <td class="text-sm text-slate-700">${escapeHtml(spec)}</td>
-        <td class="text-sm text-slate-700">${escapeHtml(org)}</td>
-        <td class="text-center">${status}</td>
-        <td class="text-center text-sm font-semibold text-sky-950">${doneItems}/${itemsCount}</td>
-        <td class="text-center text-xs font-mono text-slate-600">${escapeHtml(formatDateTimeVN(lastTime))}</td>
+        <td class="px-3 py-3 align-middle text-slate-700 border-r border-sky-100">${escapeHtml(spec)}</td>
+        <td class="px-3 py-3 align-middle text-slate-700 border-r border-sky-100">${escapeHtml(org)}</td>
+        <td class="px-3 py-3 text-center align-middle border-r border-sky-100">${status}</td>
+        <td class="px-3 py-3 text-center align-middle font-semibold text-sky-950 border-r border-sky-100">${doneItems}/${itemsCount}</td>
+        <td class="px-3 py-3 text-center align-middle text-xs font-mono text-slate-600">${escapeHtml(formatDateTimeVN(lastTime))}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="7" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào đăng nhập.</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="px-4 py-6 text-center text-sm text-slate-500">Chưa có chuyên gia nào đăng nhập.</td></tr>`;
 
   const listToShow = document.getElementById("chk-latest-only").checked ? latestSubs : historyList;
   document.getElementById("history-tbody").innerHTML = listToShow.map((sub, i) => {
@@ -456,20 +662,20 @@ function renderExpertsAndHistory() {
     const meanTxt = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : "—";
     return `
       <tr class="hover:bg-sky-50/40 transition-colors">
-        <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-        <td>
-          <div class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</div>
+        <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${i + 1}</td>
+        <td class="px-3 py-3 align-middle border-r border-sky-100">
+          <div class="font-semibold text-sky-950">${escapeHtml(name)}</div>
           <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
         </td>
-        <td class="text-center text-sm font-medium text-sky-950">${sub.itemCount ?? snapItems.length}</td>
-        <td class="text-center text-sm font-bold text-sky-950">${meanTxt}</td>
-        <td class="text-center text-xs font-mono text-slate-600">${escapeHtml(formatDateTimeVN(sub.submittedAt))}</td>
-        <td class="text-center">
-          <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 btn-view-sub" data-sub-id="${escapeHtml(sub.id)}">Xem</button>
+        <td class="px-3 py-3 text-center align-middle font-medium text-sky-950 border-r border-sky-100">${sub.itemCount ?? snapItems.length}</td>
+        <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${meanTxt}</td>
+        <td class="px-3 py-3 text-center align-middle text-xs font-mono text-slate-600 border-r border-sky-100">${escapeHtml(formatDateTimeVN(sub.submittedAt))}</td>
+        <td class="px-3 py-3 text-center align-middle">
+          <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition btn-view-sub" data-sub-id="${escapeHtml(sub.id)}">Xem</button>
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6" class="text-center py-6 text-sm text-slate-500">Chưa có bản đánh giá nào được gửi.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-6 text-center text-sm text-slate-500">Chưa có bản đánh giá nào được gửi.</td></tr>`;
 
   document.querySelectorAll(".btn-view-sub").forEach(btn => {
     btn.addEventListener("click", () => openSubDetailModal(btn.dataset.subId));
@@ -492,27 +698,27 @@ function openSubDetailModal(subId) {
     </div>
     <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
       <div class="overflow-x-auto">
-        <table class="beaton-table" style="min-width: 780px;">
+        <table class="w-full border-collapse text-sm">
           <thead>
-            <tr>
-              <th style="width: 56px;">STT</th>
-              <th>TIẾNG ANH</th>
-              <th>TIẾNG VIỆT</th>
-              <th style="width: 165px;">MỨC ĐỘ PHÙ HỢP</th>
-              <th>GÓP Ý CHỈNH SỬA</th>
+            <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+              <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-14 border-r border-sky-200">STT</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-200">TIẾNG ANH</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-200">TIẾNG VIỆT</th>
+              <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-44 border-r border-sky-200">MỨC ĐỘ PHÙ HỢP</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase">GÓP Ý CHỈNH SỬA</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody class="divide-y divide-sky-100">
             ${items.map((it, idx) => {
               const val = getScoreValue(sub.ratings, it.id);
               const note = val <= 3 ? (sub.notes?.[it.id] || "") : "";
               return `
                 <tr>
-                  <td class="text-center text-sm font-bold text-sky-950">${it.stt || idx + 1}</td>
-                  <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(it.en)}</td>
-                  <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
-                  <td class="text-center text-sm font-bold text-sky-950">${val ? `${val} - ${getLevelLabel(val)}` : "—"}</td>
-                  <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
+                  <td class="px-3 py-2.5 text-center font-bold text-sky-950 border-r border-sky-100">${it.stt || idx + 1}</td>
+                  <td class="px-3 py-2.5 text-slate-700 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(it.en)}</td>
+                  <td class="px-3 py-2.5 font-medium text-sky-950 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(it.vi)}</td>
+                  <td class="px-3 py-2.5 text-center font-bold text-sky-950 border-r border-sky-100">${val ? `${val} - ${getLevelLabel(val)}` : "—"}</td>
+                  <td class="px-3 py-2.5 text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
                 </tr>
               `;
             }).join("")}
@@ -525,25 +731,26 @@ function openSubDetailModal(subId) {
 }
 
 function renderConfigEditor() {
+  if (!workspaceRendered) return;
   document.getElementById("cfg-title").value = configData.title || "";
   document.getElementById("cfg-is-open").checked = configData.isOpen !== false;
 
   const tbody = document.getElementById("config-items-tbody");
   if (!editableItems.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-sm text-slate-500">Chưa có mục nào. Dùng "+ Thêm mục" hoặc "Dán từ Excel".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-slate-500">Chưa có mục nào. Dùng "+ Thêm mục" hoặc "Dán từ Excel".</td></tr>`;
     return;
   }
 
   tbody.innerHTML = editableItems.map((it, idx) => `
     <tr class="hover:bg-sky-50/40 transition-colors">
-      <td class="text-center text-sm font-bold text-sky-950">${idx + 1}</td>
-      <td>
-        <textarea class="auto-textarea edit-en w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" data-idx="${idx}">${escapeHtml(it.en)}</textarea>
+      <td class="px-3 py-3 text-center align-middle font-bold text-sky-950 border-r border-sky-100">${idx + 1}</td>
+      <td class="px-3 py-3 align-middle border-r border-sky-100">
+        <textarea class="edit-en w-full px-3 py-2 text-sm rounded-xl border border-sky-200 resize-none overflow-hidden focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" data-idx="${idx}">${escapeHtml(it.en)}</textarea>
       </td>
-      <td>
-        <textarea class="auto-textarea edit-vi w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" data-idx="${idx}">${escapeHtml(it.vi)}</textarea>
+      <td class="px-3 py-3 align-middle border-r border-sky-100">
+        <textarea class="edit-vi w-full px-3 py-2 text-sm rounded-xl border border-sky-200 resize-none overflow-hidden focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" data-idx="${idx}">${escapeHtml(it.vi)}</textarea>
       </td>
-      <td class="text-center">
+      <td class="px-3 py-3 text-center align-middle">
         <div class="flex flex-col items-center gap-1.5">
           <div class="flex gap-1">
             <button type="button" class="px-2 py-1 text-xs font-bold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 disabled:opacity-40 btn-move-up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>▲</button>
@@ -759,6 +966,7 @@ window.handleProfileSetupSubmit = async (e) => {
       specialty: document.getElementById("setup-specialty").value.trim(),
       org: document.getElementById("setup-org").value.trim()
     });
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     await initCoordinatorDataAndListeners();
     showToast("Đã lưu thông tin điều phối viên.", "success");
@@ -971,23 +1179,6 @@ window.exportFullExcel = () => {
   XLSX.writeFile(wb, `BaoCao_HoiDongChuyenGia_${todayISO()}.xlsx`);
 };
 
-document.querySelectorAll(".tab-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const tab = btn.dataset.tab;
-    document.querySelectorAll(".tab-btn").forEach(b => {
-      const active = b === btn;
-      b.className = active
-        ? "tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 text-white transition"
-        : "tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition";
-    });
-    ["overview", "experts", "items", "export"].forEach(id => {
-      document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tab);
-    });
-  });
-});
-
-document.getElementById("chk-latest-only").addEventListener("change", renderExpertsAndHistory);
-
 let authResolved = false;
 setTimeout(() => {
   if (!authResolved) showScreen("login-screen");
@@ -1024,11 +1215,13 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     updateUserHeader(formatDisplayName(userProfile), user.email);
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     await initCoordinatorDataAndListeners();
   } catch (err) {
     console.error(err);
     updateUserHeader(user.displayName, user.email);
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     showToast("Không thể tải đầy đủ dữ liệu từ Firestore. Kiểm tra firestore.rules và kết nối mạng.", "error");
   }
