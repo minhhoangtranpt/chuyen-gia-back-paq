@@ -8,6 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   initializeFirestore,
+  getFirestore,
   doc,
   getDoc,
   setDoc,
@@ -16,23 +17,124 @@ import {
   collection,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import {
-  firebaseConfig,
-  DEFAULT_TOOL_NAME,
-  SCORE_LEVELS,
-  isCoordinatorEmail,
-  normalizeDegreeOption,
-  formatDisplayName,
-  getProfileSpecialty,
-  getProfileOrg,
-  getScoreValue,
-  getLevelLabel,
-  escapeHtml,
-  formatTimeVN,
-  formatDateTimeVN,
-  todayISO,
-  withTimeout
-} from "./firebase-config.js";
+
+window.__EXPERT_BOOTED__ = true;
+
+// Cấu hình Firebase dự án danh-gia-chuyen-gia
+const firebaseConfig = {
+  apiKey: "AIzaSyDhlUU3XIV2I2diaaQQ4NQ4MihOAv_Dzek",
+  authDomain: "danh-gia-chuyen-gia.firebaseapp.com",
+  projectId: "danh-gia-chuyen-gia",
+  storageBucket: "danh-gia-chuyen-gia.firebasestorage.app",
+  messagingSenderId: "194198943170",
+  appId: "1:194198943170:web:200d76936ccc407338125b",
+  measurementId: "G-BB8PF7V7RF"
+};
+
+const COORDINATOR_EMAILS = [
+  "hoangtran1483@gmail.com",
+  "nghiencuukhoahoc.ltv@gmail.com"
+];
+
+const DEFAULT_TOOL_NAME = "Chuyển ngữ - Back Pain Attitudes Questionnaire";
+
+const DEGREE_OPTIONS = [
+  "",
+  "Cử nhân (CN)",
+  "Thạc sĩ (ThS)",
+  "Tiến sĩ (TS)",
+  "Phó Giáo sư (PGS.TS)",
+  "Giáo sư (GS.TS)"
+];
+
+const SCORE_LEVELS = [
+  { value: 1, label: "Không phù hợp" },
+  { value: 2, label: "Ít phù hợp" },
+  { value: 3, label: "Phù hợp" },
+  { value: 4, label: "Rất phù hợp" }
+];
+
+// Helpers
+function isCoordinatorEmail(email) {
+  return Boolean(email && COORDINATOR_EMAILS.includes(String(email).trim().toLowerCase()));
+}
+
+function normalizeDegreeOption(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  if (DEGREE_OPTIONS.includes(val)) return val;
+  return DEGREE_OPTIONS.find(opt => opt && opt.includes(`(${val})`)) || "";
+}
+
+function extractDegreeShort(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  const match = val.match(/\(([^)]+)\)/);
+  return match ? match[1].trim() : val;
+}
+
+function formatDisplayName(profile) {
+  if (!profile) return "";
+  const full = String(profile.fullName || profile.name || "").trim();
+  const shortDeg = extractDegreeShort(profile.degree || profile.title || "");
+  if (!full) return shortDeg;
+  return shortDeg ? `${shortDeg}. ${full}` : full;
+}
+
+function getProfileSpecialty(p) { return String(p?.specialty || "").trim(); }
+function getProfileOrg(p) { return String(p?.org || p?.workplace || "").trim(); }
+
+function getScoreValue(ratingsObj, itemId) {
+  const raw = ratingsObj?.[itemId];
+  const n = Number(raw);
+  return [1, 2, 3, 4].includes(n) ? n : 0;
+}
+
+function getLevelLabel(val) {
+  return SCORE_LEVELS.find(s => s.value === Number(val))?.label || "";
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatTimeVN(dateObj) {
+  if (!dateObj) return "";
+  const d = dateObj instanceof Date ? dateObj : (dateObj.toDate ? dateObj.toDate() : new Date(dateObj));
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("vi-VN", { hour12: false });
+}
+
+function formatDateTimeVN(dateObj) {
+  if (!dateObj) return "";
+  const d = dateObj instanceof Date ? dateObj : (dateObj.toDate ? dateObj.toDate() : new Date(dateObj));
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("vi-VN", { hour12: false });
+}
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function withTimeout(promise, ms = 6000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), ms))
+  ]);
+}
+
+function normalizeItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.map((it, idx) => ({
+    id: String(it?.id || `item_${idx + 1}`),
+    en: String(it?.en ?? ""),
+    vi: String(it?.vi ?? "")
+  }));
+}
 
 if (!firebaseConfig?.apiKey || !firebaseConfig?.projectId) {
   document.getElementById("firebase-config-notice")?.classList.remove("hidden");
@@ -40,7 +142,12 @@ if (!firebaseConfig?.apiKey || !firebaseConfig?.projectId) {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+let db;
+try {
+  db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+} catch {
+  db = getFirestore(app);
+}
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: "select_account" });
 
@@ -76,12 +183,14 @@ function showScreen(id) {
 }
 
 function showRuntimeError(msg) {
-  document.getElementById("runtime-error-text").textContent = msg;
-  document.getElementById("runtime-error-banner").classList.remove("hidden");
+  const txt = document.getElementById("runtime-error-text");
+  const banner = document.getElementById("runtime-error-banner");
+  if (txt) txt.textContent = msg;
+  if (banner) banner.classList.remove("hidden");
 }
 
 function hideRuntimeError() {
-  document.getElementById("runtime-error-banner").classList.add("hidden");
+  document.getElementById("runtime-error-banner")?.classList.add("hidden");
 }
 
 function openModal(id) {
@@ -101,6 +210,7 @@ window.closeModal = closeModal;
 
 function showToast(message, type = "info") {
   const container = document.getElementById("toast-container");
+  if (!container) return;
   const tone = type === "success"
     ? "bg-emerald-600 text-white border-emerald-700"
     : type === "error"
@@ -127,6 +237,9 @@ function showConfirm({ title, message, okText = "Đồng ý", onConfirm }) {
     try {
       await onConfirm();
       closeModal("confirm-modal");
+    } catch (err) {
+      console.error(err);
+      showToast("Thao tác thất bại. Vui lòng thử lại.", "error");
     } finally {
       okBtn.disabled = false;
     }
@@ -313,9 +426,9 @@ function renderTable() {
       const noteReq = document.getElementById(`note-req-${itemId}`);
       const ta = noteBox?.querySelector("textarea");
       if (val <= 3) {
-        noteBox.classList.remove("hidden");
+        noteBox?.classList.remove("hidden");
         const emptyNote = String(draftState.notes[itemId] || "").trim().length === 0;
-        noteReq.classList.toggle("hidden", !emptyNote);
+        noteReq?.classList.toggle("hidden", !emptyNote);
         if (ta) {
           ta.classList.toggle("border-rose-300", emptyNote);
           ta.classList.toggle("bg-rose-50/30", emptyNote);
@@ -325,7 +438,7 @@ function renderTable() {
           if (emptyNote) ta.focus();
         }
       } else {
-        noteBox.classList.add("hidden");
+        noteBox?.classList.add("hidden");
       }
 
       const row = document.getElementById(`item-row-${itemId}`);
@@ -371,7 +484,8 @@ function renderTable() {
   });
 
   if (activeNoteId) {
-    const restored = tbody.querySelector(`textarea[data-note-item="${CSS.escape(activeNoteId)}"]`);
+    const restored = Array.from(tbody.querySelectorAll("textarea[data-note-item]"))
+      .find(el => el.dataset.noteItem === activeNoteId);
     if (restored && !restored.closest(".hidden")) {
       restored.focus();
       if (selStart !== null && selEnd !== null) restored.setSelectionRange(selStart, selEnd);
@@ -436,23 +550,14 @@ function subscribeRealtimeConfig() {
     doc(db, "beaton_meta", "expert_config"),
     (snap) => {
       hideRuntimeError();
-      const incoming = snap.exists()
-        ? {
-            title: DEFAULT_TOOL_NAME,
-            version: "T-12",
-            configVersion: 1,
-            isOpen: true,
-            items: [],
-            ...snap.data()
-          }
-        : {
-            title: DEFAULT_TOOL_NAME,
-            version: "T-12",
-            configVersion: 1,
-            isOpen: true,
-            items: []
-          };
-      if (!Array.isArray(incoming.items)) incoming.items = [];
+      const raw = snap.exists() ? snap.data() : {};
+      const incoming = {
+        title: raw.title || DEFAULT_TOOL_NAME,
+        version: raw.version || "T-12",
+        configVersion: raw.configVersion || 1,
+        isOpen: raw.isOpen !== false,
+        items: normalizeItems(raw.items)
+      };
 
       const sig = JSON.stringify({
         title: incoming.title,
@@ -481,7 +586,7 @@ function subscribeRealtimeConfig() {
 
 async function loadUserDraft() {
   try {
-    const draftSnap = await withTimeout(getDoc(doc(db, "beaton_expert_drafts", currentUser.uid)), 10000);
+    const draftSnap = await withTimeout(getDoc(doc(db, "beaton_expert_drafts", currentUser.uid)), 6000);
     if (draftSnap.exists()) {
       const d = draftSnap.data();
       draftState = {
@@ -582,8 +687,8 @@ window.handleProfileSetupSubmit = async (e) => {
     });
     document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(currentUser.email));
     showScreen("workspace-wrapper");
-    await loadUserDraft();
     subscribeRealtimeConfig();
+    await loadUserDraft();
     showToast("Đã lưu thông tin chuyên gia.", "success");
   } catch (err) {
     console.error(err);
@@ -839,10 +944,11 @@ document.querySelectorAll(".filter-btn").forEach(btn => {
   btn.addEventListener("click", () => setFilter(btn.dataset.filter));
 });
 
+// Không bao giờ treo quá 4 giây nếu Auth không phản hồi
 let authResolved = false;
 setTimeout(() => {
   if (!authResolved) showScreen("login-screen");
-}, 5000);
+}, 4000);
 
 onAuthStateChanged(auth, async (user) => {
   authResolved = true;
@@ -856,7 +962,7 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   try {
-    const snap = await withTimeout(getDoc(doc(db, "beaton_users", user.uid)), 10000);
+    const snap = await withTimeout(getDoc(doc(db, "beaton_users", user.uid)), 6000);
     userProfile = snap.exists() ? snap.data() : null;
     const fullName = String(userProfile?.fullName || userProfile?.name || "").trim();
 
@@ -873,17 +979,18 @@ onAuthStateChanged(auth, async (user) => {
     document.getElementById("user-display-name").textContent = formatDisplayName(userProfile) || user.email;
     document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
     showScreen("workspace-wrapper");
-    await loadUserDraft();
     subscribeRealtimeConfig();
+    await loadUserDraft();
   } catch (err) {
     console.error("Auth init error:", err);
     document.getElementById("user-display-name").textContent = user.displayName || user.email;
     document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
     showScreen("workspace-wrapper");
+    subscribeRealtimeConfig();
     showRuntimeError(
       err.message === "TIMEOUT"
-        ? "Kết nối tới Firestore quá thời gian chờ. Vui lòng kiểm tra mạng hoặc nhấn Thử lại."
-        : "Không thể đọc dữ liệu Firestore (kiểm tra đã tạo Firestore Database và Publish firestore.rules chưa)."
+        ? "Kết nối tới Firestore chậm hơn bình thường. Nhấn Thử lại để đồng bộ hồ sơ và bản nháp."
+        : "Không thể đọc dữ liệu Firestore (kiểm tra đã khởi tạo Firestore và Publish firestore.rules chưa)."
     );
   }
 });
