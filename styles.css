@@ -1,9 +1,49 @@
-@layer base {
-  html, body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  }
+/* ==========================================================================
+   Hệ thống Đánh giá Hội đồng Chuyên gia Beaton (2000)
+   Tệp định dạng giao diện & in ấn (styles.css)
+   ========================================================================== */
+
+/* Tăng cỡ chữ cơ bản để toàn bộ giao diện dễ đọc hơn */
+html {
+  font-size: 17px;
+  scroll-behavior: smooth;
 }
 
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #f0f9ff;
+  color: #0c4a6e;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* Tùy chỉnh thanh cuộn tông xanh dương nhạt */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #e0f2fe;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #7dd3fc;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #38bdf8;
+}
+
+/* Hiệu ứng focus mềm mại cho các ô nhập liệu */
+input:focus,
+textarea:focus,
+select:focus {
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+/* Bảng dữ liệu đánh giá & tổng hợp */
 .beaton-table {
   width: 100%;
   border-collapse: collapse;
@@ -11,16 +51,16 @@
 }
 
 .beaton-table thead th {
-  background-color: #e0f2fe; /* sky-100 */
-  color: #082f49;            /* sky-950 */
+  background-color: #e0f2fe;
+  color: #0c4a6e;
   font-weight: 700;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-align: center;
   vertical-align: middle;
-  padding: 0.75rem;
-  border-bottom: 1px solid #bae6fd; /* sky-200 */
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid #bae6fd;
   border-right: 1px solid #bae6fd;
 }
 
@@ -30,8 +70,8 @@
 
 .beaton-table tbody td {
   vertical-align: middle;
-  padding: 0.75rem;
-  border-bottom: 1px solid #e0f2fe; /* sky-100 */
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid #e0f2fe;
   border-right: 1px solid #e0f2fe;
 }
 
@@ -49,14 +89,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.125rem;
-  padding: 0.5rem 0.25rem;
+  gap: 0.15rem;
+  padding: 0.45rem 0.25rem;
   border-radius: 0.75rem;
   border: 1px solid #bae6fd;
   background-color: #ffffff;
   color: #0c4a6e;
-  line-height: 1.2;
-  transition: all 0.12s ease;
+  line-height: 1.25;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   cursor: pointer;
 }
 
@@ -71,44 +111,44 @@
 }
 
 .score-choice.active-1 {
-  background-color: #e11d48; /* rose-600 */
+  background-color: #e11d48;
   border-color: #be123c;
   color: #ffffff;
 }
 
 .score-choice.active-2 {
-  background-color: #d97706; /* amber-600 */
+  background-color: #d97706;
   border-color: #b45309;
   color: #ffffff;
 }
 
 .score-choice.active-3 {
-  background-color: #0ea5e9; /* sky-500 */
+  background-color: #0ea5e9;
   border-color: #0284c7;
   color: #ffffff;
 }
 
 .score-choice.active-4 {
-  background-color: #059669; /* emerald-600 */
+  background-color: #059669;
   border-color: #047857;
   color: #ffffff;
 }
 
 /* Thanh nhảy nhanh từng mục */
 .nav-pill {
-  min-width: 2.25rem;
-  height: 2.125rem;
-  padding: 0 0.375rem;
+  min-width: 2.15rem;
+  height: 2rem;
+  padding: 0 0.35rem;
   border-radius: 0.5rem;
   border: 1px solid #bae6fd;
   background-color: #ffffff;
-  color: #082f49;
-  font-size: 0.8125rem;
+  color: #0c4a6e;
+  font-size: 0.8rem;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.12s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
   cursor: pointer;
 }
 
@@ -134,34 +174,58 @@
   outline-offset: 1px;
 }
 
-/* Textarea tự giãn theo nội dung */
+/* Ô góp ý tự giãn theo nội dung */
 .auto-textarea {
   resize: none;
   overflow: hidden;
   min-height: 4.25rem;
 }
 
-/* Thanh cuộn */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f0f9ff;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #bae6fd;
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #7dd3fc;
-}
-
+/* Định dạng riêng cho chế độ In báo cáo PDF */
 @media print {
+  html {
+    font-size: 12px;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  #print-area {
+    display: block !important;
+  }
+
+  .page-break {
+    page-break-before: always;
+  }
+
+  table,
+  .beaton-table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  th,
+  td,
+  .beaton-table thead th,
+  .beaton-table tbody td {
+    border: 1px solid #94a3b8;
+    padding: 6px 8px;
+    font-size: 11px;
+    vertical-align: top;
+    text-align: left;
+  }
+
+  th,
+  .beaton-table thead th {
+    background-color: #e0f2fe !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
