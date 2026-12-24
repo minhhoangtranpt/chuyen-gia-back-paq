@@ -1,12 +1,26 @@
-/* ==========================================================================
-Hệ thống Thích nghi Xuyên văn hóa Beaton (2000) — Back-PAQ-10
-Tệp định dạng giao diện & in ấn (styles.css)
-========================================================================== */
+/* ============================================================================
 
-/* Tăng cỡ chữ cơ bản để toàn bộ giao diện dễ đọc hơn */
+Bộ CSS chuẩn thống nhất cho toàn hệ thống Chuyển ngữ Back-PAQ-10
+
+Áp dụng đồng bộ cho: forward.html, coordinator.html, expert.html
+
+============================================================================ */
+
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+scrollbar-width: thin;
+scrollbar-color: #7dd3fc #e0f2fe;
+}
+
+/* Cỡ chữ gốc & màu nền tổng thể tông xanh dương nhạt dịu mắt */
 html {
 font-size: 17px;
 scroll-behavior: smooth;
+scrollbar-width: thin;
+scrollbar-color: #7dd3fc #e0f2fe;
+-webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -15,9 +29,14 @@ background-color: #f0f9ff;
 color: #0c4a6e;
 line-height: 1.55;
 margin: 0;
+min-height: 100vh;
 }
 
-/* Tùy chỉnh thanh cuộn tông xanh dương nhạt */
+/* ============================================================================
+
+Thanh cuộn thống nhất trên Chrome, Edge, Safari (WebKit) & Firefox
+
+============================================================================ */
 ::-webkit-scrollbar {
 width: 8px;
 height: 8px;
@@ -36,17 +55,47 @@ border-radius: 9999px;
 background: #38bdf8;
 }
 
-/* Hiệu ứng focus mềm mại cho các ô nhập liệu */
+::-webkit-scrollbar-corner {
+background: #e0f2fe;
+}
+
+/* ============================================================================
+
+Tương tác biểu mẫu, nút bấm & khối đóng/mở (details/summary)
+
+============================================================================ */
+input,
+textarea,
+select,
+button {
+font-family: inherit;
+}
+
 input:focus,
 textarea:focus,
 select:focus {
-transition: box-shadow 0.15s ease, border-color 0.15s ease;
+transition: box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
-/* Định dạng riêng cho chế độ In báo cáo PDF */
+/* Ẩn mũi tên mặc định của thẻ  trên Safari/Chrome */
+summary::-webkit-details-marker {
+display: none;
+}
+
+/* Giữ xuống dòng gọn gàng trong các ô bảng văn bản dài */
+table td,
+table th {
+word-break: break-word;
+}
+
+/* ============================================================================
+
+Định dạng in ấn (Print / Xuất PDF từ trình duyệt)
+
+============================================================================ */
 @media print {
 html {
-font-size: 12px;
+font-size: 12pt;
 }
 
 body {
@@ -73,15 +122,14 @@ width: 100%;
 
 th,
 td {
-border: 1px solid #94a3b8;
-padding: 6px 8px;
-font-size: 11px;
-vertical-align: top;
-text-align: left;
+border: 1px solid #94a3b8 !important;
+padding: 6px 8px !important;
+font-size: 10.5pt !important;
+vertical-align: middle;
 }
 
 th {
-background-color: #e0f2fe !important;
+background-color: #f1f5f9 !important;
 -webkit-print-color-adjust: exact;
 print-color-adjust: exact;
 }
