@@ -24,6 +24,12 @@
       </svg>
     </div>
     <h2 class="text-lg font-bold tracking-tight">Đang tải trang Hội đồng chuyên gia...</h2>
+    <div id="loading-fallback-box" class="hidden mt-4 max-w-md text-center space-y-3 bg-white border border-rose-200 rounded-2xl p-4 shadow-sm">
+      <p id="loading-fallback-msg" class="text-sm text-rose-700 font-medium"></p>
+      <button type="button" onclick="location.reload()" class="px-4 py-2 text-xs font-bold rounded-xl bg-sky-500 hover:bg-sky-600 text-white transition">
+        Tải lại trang
+      </button>
+    </div>
   </div>
 
   <!-- Màn hình đăng nhập (Google) -->
@@ -40,7 +46,7 @@
       </div>
 
       <div id="firebase-config-notice" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
-        <strong>Chưa cấu hình hệ thống:</strong> Vui lòng kiểm tra cấu hình kết nối máy chủ trong tệp <code>firebase-config.js</code>.
+        <strong>Chưa cấu hình hệ thống:</strong> Vui lòng kiểm tra cấu hình kết nối máy chủ trong tệp <code>expert.js</code>.
       </div>
 
       <div class="space-y-3">
@@ -119,6 +125,7 @@
 
   <!-- Không gian làm việc -->
   <div id="workspace-wrapper" class="hidden flex-1 flex flex-col">
+    <!-- Header gọn đúng chuẩn Web Dịch Thích Nghi Beaton -->
     <header class="no-print bg-white border-b border-sky-200 sticky top-0 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
@@ -127,27 +134,12 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
             </svg>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 id="header-tool-name" class="text-base sm:text-lg font-bold text-sky-950 tracking-tight">
-              Chuyển ngữ - Back Pain Attitudes Questionnaire
-            </h1>
-            <span class="px-2 py-0.5 text-[11px] font-bold rounded-lg bg-sky-100 text-sky-800 border border-sky-200">
-              Hội đồng chuyên gia
-            </span>
-          </div>
+          <h1 id="header-tool-name" class="text-base sm:text-lg font-bold text-sky-950 tracking-tight">
+            Chuyển ngữ - Back Pain Attitudes Questionnaire
+          </h1>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <a id="link-coordinator" href="./coordinator.html" class="hidden px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
-            Trang điều phối
-          </a>
-          <button type="button" onclick="openOriginalPreviewModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
-            Xem bản gốc
-          </button>
-          <button type="button" onclick="exportMyExcel()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
-            Xuất Excel
-          </button>
-
           <div class="flex items-center gap-2 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
             <div id="user-display-name" class="text-xs font-bold text-sky-950 leading-tight">—</div>
             <button type="button" onclick="openProfileEditModal()" class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
@@ -199,9 +191,16 @@
             <h2 class="text-sm font-bold text-sky-950">Hướng dẫn đánh giá mức độ phù hợp</h2>
             <span id="version-badge" class="px-2 py-0.5 text-xs font-bold rounded-lg bg-white text-sky-900 border border-sky-200">T-12</span>
           </div>
-          <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-            <span id="save-status" class="text-sky-700 font-medium"></span>
-            <span id="progress-summary" class="font-bold text-sky-950 bg-white px-3 py-1 rounded-xl border border-sky-200">0/0 mục hoàn thành</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <a id="link-coordinator" href="./coordinator.html" class="hidden px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Trang điều phối
+            </a>
+            <button type="button" onclick="openOriginalPreviewModal()" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Xem bản gốc
+            </button>
+            <button type="button" onclick="exportMyExcel()" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Xuất Excel
+            </button>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -239,8 +238,8 @@
         </div>
       </section>
 
-      <!-- Điều hướng 2 tầng -->
-      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[61px] z-20 space-y-3">
+      <!-- Điều hướng 2 tầng & trạng thái lưu -->
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[60px] z-20 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition">Tất cả</button>
@@ -248,9 +247,13 @@
             <button type="button" data-filter="done" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Đã hoàn thành</button>
             <button type="button" data-filter="revise" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Cần góp ý (1–3)</button>
           </div>
-          <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
-            Gửi đánh giá cho điều phối viên
-          </button>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="save-status" class="text-xs text-sky-700 font-medium"></span>
+            <span id="progress-summary" class="text-xs font-bold text-sky-950 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200">0/0 mục hoàn thành</span>
+            <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
+              Gửi đánh giá cho điều phối viên
+            </button>
+          </div>
         </div>
         <div id="jump-nav-grid" class="flex flex-wrap gap-1.5"></div>
       </section>
@@ -368,6 +371,22 @@
 
   <!-- Thông báo nổi -->
   <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Giám sát chống treo nếu tệp expert.js không nạp được -->
+  <script>
+    setTimeout(function () {
+      if (!window.__EXPERT_BOOTED__) {
+        var box = document.getElementById("loading-fallback-box");
+        var msg = document.getElementById("loading-fallback-msg");
+        if (box && msg) {
+          msg.textContent = location.protocol === "file:"
+            ? "Trang đang mở trực tiếp bằng đường dẫn file:// nên trình duyệt chặn JavaScript module. Hãy chạy qua Live Server hoặc máy chủ web."
+            : "Không thể nạp tệp expert.js hoặc kết nối thư viện Firebase. Nhấn Tải lại trang hoặc nhấn F12 để xem chi tiết lỗi.";
+          box.classList.remove("hidden");
+        }
+      }
+    }, 5000);
+  </script>
 
   <script type="module" src="./expert.js"></script>
 </body>
