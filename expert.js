@@ -1735,105 +1735,108 @@ function renderExpertPage() {
 
   main.innerHTML = `
     <div class="space-y-4">
+      <!-- Thanh công cụ chính đồng bộ vị trí và kiểu dáng với Dịch xuôi & Điều phối viên -->
+      <div class="bg-white rounded-2xl px-5 py-3.5 border border-sky-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 class="text-lg font-bold text-sky-950">Hội đồng chuyên gia</h2>
+          <span id="section-progress-badge" class="px-2.5 py-0.5 text-sm font-bold rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+            ${curProg.completed}/${curProg.total} (${curProg.percent}%)
+          </span>
+          <span id="auto-save-status" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Đã tự động lưu</span>
+          </span>
+          ${renderSectionSubmissionBadge(sec)}
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="openOriginalPreviewModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 shadow-sm transition">
+            Xem bản gốc
+          </button>
+          <button type="button" onclick="openSubmittedModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-sm transition">
+            Xem bản đã gửi
+          </button>
+          <button
+            id="btn-submit-evaluation"
+            type="button"
+            onclick="confirmSubmitEvaluation()"
+            title="${isAllDone ? 'Gửi kết quả đánh giá cho Điều phối viên' : 'Cần chấm đủ 24 mục và điền đủ góp ý cho các mục 1–3 điểm trước khi gửi'}"
+            class="px-4 py-2 text-sm font-bold rounded-xl shadow-sm transition ${
+              isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
+            }"
+          >
+            ${hasSubmittedThisPart ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
+          </button>
+        </div>
+      </div>
+
       <!-- Bảng hướng dẫn thang điểm 1–4 -->
       ${renderRubricGuideCard()}
 
-      <!-- Thanh công cụ đồng bộ với trang Dịch xuôi -->
-      <div class="bg-white rounded-2xl px-5 py-3.5 border border-sky-100 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onclick="switchSection('forward')"
-              class="px-3.5 py-1.5 text-sm font-bold rounded-xl border transition flex items-center gap-1.5 ${
-                sec === 'forward'
-                  ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-                  : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
-              }"
-            >
-              <span>Dịch xuôi</span>
-              <span id="tab-count-forward" class="px-1.5 py-0.5 text-xs rounded-md ${
-                sec === 'forward' ? 'bg-white/20 text-white' : 'bg-white text-sky-800 border border-sky-200'
-              }">${fwdProg.completed}/${fwdProg.total}</span>
-            </button>
+      <!-- Thanh chuyển phần (Dịch xuôi / Dịch ngược) & Bộ lọc đồng bộ -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onclick="switchSection('forward')"
+            class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition flex items-center gap-1.5 ${
+              sec === 'forward'
+                ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+                : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-50'
+            }"
+          >
+            <span>Dịch xuôi</span>
+            <span id="tab-count-forward" class="px-1.5 py-0.5 text-xs rounded-md ${
+              sec === 'forward' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-800 border border-sky-200'
+            }">${fwdProg.completed}/${fwdProg.total}</span>
+          </button>
 
-            <button
-              type="button"
-              onclick="switchSection('back')"
-              class="px-3.5 py-1.5 text-sm font-bold rounded-xl border transition flex items-center gap-1.5 ${
-                sec === 'back'
-                  ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-                  : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
-              }"
-            >
-              <span>Dịch ngược</span>
-              <span id="tab-count-back" class="px-1.5 py-0.5 text-xs rounded-md ${
-                sec === 'back' ? 'bg-white/20 text-white' : 'bg-white text-sky-800 border border-sky-200'
-              }">${backProg.completed}/${backProg.total}</span>
-            </button>
+          <button
+            type="button"
+            onclick="switchSection('back')"
+            class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition flex items-center gap-1.5 ${
+              sec === 'back'
+                ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+                : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-50'
+            }"
+          >
+            <span>Dịch ngược</span>
+            <span id="tab-count-back" class="px-1.5 py-0.5 text-xs rounded-md ${
+              sec === 'back' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-800 border border-sky-200'
+            }">${backProg.completed}/${backProg.total}</span>
+          </button>
 
-            <span id="section-progress-badge" class="px-2.5 py-0.5 text-sm font-bold rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-              ${curProg.completed}/${curProg.total} (${curProg.percent}%)
-            </span>
-            <span id="auto-save-status" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>Đã tự động lưu</span>
-            </span>
-            ${renderSectionSubmissionBadge(sec)}
-          </div>
+          <span class="hidden sm:inline-block h-5 w-px bg-sky-200 mx-1"></span>
 
-          <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" onclick="openOriginalPreviewModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 shadow-sm transition">
-              Xem bản gốc
-            </button>
-            <button type="button" onclick="openSubmittedModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-sm transition">
-              Xem bản đã gửi
-            </button>
-            <button
-              id="btn-submit-evaluation"
-              type="button"
-              onclick="confirmSubmitEvaluation()"
-              title="${isAllDone ? 'Gửi kết quả đánh giá cho Điều phối viên' : 'Cần chấm đủ 24 mục và điền đủ góp ý cho các mục 1–3 điểm trước khi gửi'}"
-              class="px-4 py-2 text-sm font-bold rounded-xl shadow-sm transition ${
-                isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
-              }"
-            >
-              ${hasSubmittedThisPart ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
-            </button>
-          </div>
+          <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'ALL'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Tất cả (<span id="filter-count-all">${curProg.total}</span>)
+          </button>
+          <button type="button" onclick="setFilterMode('UNFINISHED')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'UNFINISHED'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Chưa hoàn thành (<span id="filter-count-unfinished">${curProg.unfinished}</span>)
+          </button>
+          <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'NEEDS_COMMENT'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Thiếu góp ý (<span id="filter-count-needs-comment">${curProg.needsComment}</span>)
+          </button>
         </div>
 
-        ${sourceSelectorHtml ? `<div class="pt-2.5 border-t border-sky-100 flex justify-end">${sourceSelectorHtml}</div>` : ''}
-      </div>
-
-      <!-- Bộ lọc đồng bộ với trang Dịch xuôi -->
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-medium rounded-lg transition ${
-          state.filterMode === 'ALL'
-            ? 'bg-sky-500 text-white shadow-sm'
-            : 'bg-white border border-sky-200 text-sky-800 hover:bg-sky-50'
-        }">
-          Tất cả (<span id="filter-count-all">${curProg.total}</span>)
-        </button>
-        <button type="button" onclick="setFilterMode('UNFINISHED')" class="px-3.5 py-1.5 text-sm font-medium rounded-lg transition ${
-          state.filterMode === 'UNFINISHED'
-            ? 'bg-sky-500 text-white shadow-sm'
-            : 'bg-white border border-sky-200 text-sky-800 hover:bg-sky-50'
-        }">
-          Chưa hoàn thành (<span id="filter-count-unfinished">${curProg.unfinished}</span>)
-        </button>
-        <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-medium rounded-lg transition ${
-          state.filterMode === 'NEEDS_COMMENT'
-            ? 'bg-sky-500 text-white shadow-sm'
-            : 'bg-white border border-sky-200 text-sky-800 hover:bg-sky-50'
-        }">
-          Thiếu góp ý (<span id="filter-count-needs-comment">${curProg.needsComment}</span>)
-        </button>
+        ${sourceSelectorHtml}
       </div>
 
       <!-- Bảng đánh giá 5 cột chuẩn -->
       ${filteredIds.length === 0 ? `
-        <div class="bg-white rounded-2xl p-8 text-center text-base text-slate-500 border border-sky-100">
+        <div class="bg-white rounded-2xl p-8 text-center text-base text-slate-500 border border-sky-200 shadow-sm">
           Không có mục nào khớp với bộ lọc hiện tại.
         </div>
       ` : `
@@ -1994,11 +1997,11 @@ function renderSubmittedModalContent() {
           const rb = getRubricItem(scoreNum);
 
           return `
-            <tr class="border-b border-sky-100 hover:bg-sky-50/40">
-              <td class="py-2.5 px-3 font-bold text-sky-900 text-center align-middle w-14">${idx + 1}</td>
-              <td class="py-2.5 px-3 text-slate-700 text-left align-middle w-[26%] whitespace-pre-wrap">${snapItem.english ? escapeHtml(snapItem.english) : '<span class="text-slate-400">—</span>'}</td>
-              <td class="py-2.5 px-3 text-sky-950 font-medium text-left align-middle w-[26%] whitespace-pre-wrap">${snapItem.vietnamese ? escapeHtml(snapItem.vietnamese) : '<span class="text-slate-400">—</span>'}</td>
-              <td class="py-2.5 px-3 text-center align-middle w-[18%]">
+            <tr class="border-b border-sky-200 hover:bg-sky-50/40">
+              <td class="border-r border-sky-200 py-2.5 px-3 font-bold text-sky-900 text-center align-middle w-14 bg-sky-50/30">${idx + 1}</td>
+              <td class="border-r border-sky-200 py-2.5 px-3 text-slate-700 text-left align-middle w-[26%] whitespace-pre-wrap">${snapItem.english ? escapeHtml(snapItem.english) : '<span class="text-slate-400">—</span>'}</td>
+              <td class="border-r border-sky-200 py-2.5 px-3 text-sky-950 font-medium text-left align-middle w-[26%] whitespace-pre-wrap">${snapItem.vietnamese ? escapeHtml(snapItem.vietnamese) : '<span class="text-slate-400">—</span>'}</td>
+              <td class="border-r border-sky-200 py-2.5 px-3 text-center align-middle w-[18%]">
                 ${rb
                   ? `<span class="inline-block px-2.5 py-1 rounded-lg border text-xs font-bold ${rb.badgeClass}">${rb.score} — ${escapeHtml(rb.level)}</span>`
                   : '<span class="text-slate-400">—</span>'}
@@ -2009,10 +2012,10 @@ function renderSubmittedModalContent() {
         }).join('');
 
         return `
-          <details ${isLatest ? 'open' : ''} class="bg-white rounded-xl border ${isLatest ? 'border-sky-300' : 'border-sky-200'} shadow-sm overflow-hidden">
-            <summary class="cursor-pointer list-none px-5 py-3.5 bg-sky-50/70 hover:bg-sky-100/70 flex flex-wrap items-center justify-between gap-2 transition">
+          <details ${isLatest ? 'open' : ''} class="bg-white rounded-2xl border ${isLatest ? 'border-sky-300' : 'border-sky-200'} shadow-sm overflow-hidden">
+            <summary class="cursor-pointer list-none px-5 py-3.5 bg-sky-100/70 hover:bg-sky-100 flex flex-wrap items-center justify-between gap-2 transition">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${isLatest ? 'bg-sky-500 text-white' : 'bg-sky-100 text-sky-900'}">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${isLatest ? 'bg-sky-500 text-white' : 'bg-white text-sky-900 border border-sky-200'}">
                   Bản #${versionNum}${isLatest ? ' • Mới nhất' : ''}
                 </span>
                 <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${sub.roleKey === 'expert_back' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}">
@@ -2028,14 +2031,14 @@ function renderSubmittedModalContent() {
                 </button>
               </div>
             </summary>
-            <div class="overflow-x-auto border-t border-sky-100">
+            <div class="overflow-x-auto border-t border-sky-200">
               <table class="w-full border-collapse text-sm">
                 <thead>
-                  <tr class="bg-sky-50/50 text-sky-900 border-b border-sky-200 text-xs uppercase tracking-wider">
-                    <th class="py-2.5 px-3 text-center align-middle w-14">STT</th>
-                    <th class="py-2.5 px-3 text-left align-middle">TIẾNG ANH</th>
-                    <th class="py-2.5 px-3 text-left align-middle">TIẾNG VIỆT</th>
-                    <th class="py-2.5 px-3 text-center align-middle">MỨC ĐỘ PHÙ HỢP</th>
+                  <tr class="bg-sky-100/80 text-sky-950 border-b border-sky-200 text-xs uppercase tracking-wider font-bold">
+                    <th class="border-r border-sky-200 py-2.5 px-3 text-center align-middle w-14">STT</th>
+                    <th class="border-r border-sky-200 py-2.5 px-3 text-left align-middle">TIẾNG ANH</th>
+                    <th class="border-r border-sky-200 py-2.5 px-3 text-left align-middle">TIẾNG VIỆT</th>
+                    <th class="border-r border-sky-200 py-2.5 px-3 text-center align-middle">MỨC ĐỘ PHÙ HỢP</th>
                     <th class="py-2.5 px-3 text-left align-middle">GÓP Ý CHỈNH SỬA</th>
                   </tr>
                 </thead>
