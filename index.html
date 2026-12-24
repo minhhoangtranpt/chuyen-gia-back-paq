@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hội đồng Chuyên gia — Thích nghi Xuyên văn hóa Beaton (Back-PAQ-10)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="min-h-screen">
+
+  <!-- Màn hình đăng nhập -->
+  <section id="loginView" class="min-h-screen flex items-center justify-center p-4">
+    <div class="beaton-card w-full max-w-lg p-8 text-center">
+      <h1 class="text-2xl font-bold text-sky-900 mb-2">Hội đồng Chuyên gia</h1>
+      <p class="text-slate-700 mb-6">Đánh giá nội dung thích nghi xuyên văn hóa theo quy trình Beaton (2000)</p>
+      <button id="btnGoogleSignIn" type="button" class="btn-primary w-full py-3">
+        Đăng nhập bằng Google
+      </button>
+      <p id="loginError" class="text-red-700 mt-4 hidden"></p>
+    </div>
+  </section>
+
+  <!-- Giao diện chính -->
+  <div id="appView" class="hidden min-h-screen flex flex-col">
+
+    <!-- Thanh tiêu đề -->
+    <header class="beaton-header sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 id="projectTitle" class="text-xl font-bold text-sky-900">Hội đồng Chuyên gia — Back-PAQ-10</h1>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 mt-0.5">
+            <span id="versionLabel" class="font-medium"></span>
+            <span id="globalSaveStatus" class="text-sky-700 font-medium"></span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="userDisplayBadge" class="badge-sky"></span>
+          <a id="linkCoordinator" href="./coordinator.html" class="btn-outline no-underline hidden">Trang Điều phối</a>
+          <button id="btnEditProfile" type="button" class="btn-secondary">Hồ sơ</button>
+          <button id="btnExportMyExcel" type="button" class="btn-outline">Xuất Excel của tôi</button>
+          <button id="btnSignOut" type="button" class="btn-outline">Đăng xuất</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-[1440px] w-full mx-auto px-4 py-4 flex-1">
+
+      <!-- Trạng thái đã khóa / đã nộp -->
+      <div id="lockBanner" class="beaton-card bg-amber-50 border-amber-300 p-4 mb-4 hidden">
+        <span class="font-bold text-amber-900">Đợt đánh giá hiện đang tạm khóa bởi Điều phối viên.</span>
+        <span class="text-amber-900"> Thầy/Cô có thể xem và xuất Excel phần đã đánh giá.</span>
+      </div>
+
+      <div id="submittedBanner" class="beaton-card bg-green-50 border-green-300 p-4 mb-4 flex flex-wrap items-center justify-between gap-3 hidden">
+        <div>
+          <span class="font-bold text-green-900">Đã gửi đánh giá cho Điều phối viên</span>
+          <span id="submittedAtText" class="text-green-900 ml-2"></span>
+        </div>
+        <button id="btnUnlockRevise" type="button" class="btn-secondary">Chỉnh sửa &amp; Gửi bản cập nhật mới</button>
+      </div>
+
+      <!-- Chú giải thang điểm 1-4 -->
+      <div class="beaton-card p-3 mb-4 flex flex-wrap items-center justify-between gap-3 bg-sky-50">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="font-bold text-sky-900">Thang điểm:</span>
+          <span><strong class="text-red-700">1</strong> Không phù hợp</span>
+          <span><strong class="text-amber-700">2</strong> Cần chỉnh sửa nhiều</span>
+          <span><strong class="text-sky-700">3</strong> Phù hợp (chỉnh nhẹ)</span>
+          <span><strong class="text-green-700">4</strong> Rất phù hợp</span>
+        </div>
+        <div id="progressSummary" class="font-bold text-sky-900"></div>
+      </div>
+
+      <!-- Điều hướng 2 tầng -->
+      <section class="beaton-card p-3 mb-4 sticky top-[76px] z-20 bg-white">
+        <!-- Tầng 1: Bộ lọc & nút gửi -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-sky-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" class="btn-secondary filter-btn" data-filter="all">Tất cả</button>
+            <button type="button" class="btn-outline filter-btn" data-filter="incomplete">Chưa hoàn thành</button>
+            <button type="button" class="btn-outline filter-btn" data-filter="done">Đã chấm đủ</button>
+            <button type="button" class="btn-outline filter-btn" data-filter="low">Có điểm ≤ 2</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnSubmitEval" type="button" class="btn-primary">Gửi đánh giá cho Điều phối viên</button>
+          </div>
+        </div>
+        <!-- Tầng 2: Lưới nhảy nhanh từng mục -->
+        <div id="jumpNavGrid" class="flex flex-wrap gap-1.5 pt-3"></div>
+      </section>
+
+      <!-- Trạng thái chưa có bộ câu hỏi -->
+      <div id="emptyConfigBox" class="beaton-card p-8 text-center hidden">
+        <p class="font-bold text-sky-900 mb-1">Chưa có bộ mục nào được công bố.</p>
+        <p class="text-slate-700">Điều phối viên cần nhập và lưu danh sách mục đánh giá tại trang Điều phối.</p>
+      </div>
+
+      <!-- Bảng đánh giá -->
+      <div id="tableWrapper" class="beaton-table-wrap mb-6">
+        <table class="beaton-table">
+          <thead>
+            <tr>
+              <th style="width: 68px;">STT</th>
+              <th style="width: 34%;">NỘI DUNG (TIẾNG ANH / TIẾNG VIỆT)</th>
+              <th style="width: 350px;">ĐÁNH GIÁ TƯƠNG ĐƯƠNG (1–4)</th>
+              <th>ĐỀ XUẤT / GHI CHÚ</th>
+            </tr>
+          </thead>
+          <tbody id="evaluationTbody"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal hồ sơ -->
+  <div id="profileModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-bold text-sky-900">Thông tin thành viên Hội đồng</h2>
+        <button id="btnCloseProfile" type="button" class="btn-outline hidden">Đóng</button>
+      </div>
+      <form id="profileForm" class="space-y-4">
+        <div>
+          <label class="block font-medium mb-1" for="pfTitle">Học hàm / Học vị (không bắt buộc)</label>
+          <select id="pfTitle" class="beaton-select">
+            <option value="">Không chọn</option>
+            <option value="CN">CN</option>
+            <option value="ThS">ThS</option>
+            <option value="TS">TS</option>
+            <option value="PGS.TS">PGS.TS</option>
+            <option value="GS.TS">GS.TS</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium mb-1" for="pfFullName">Họ và tên *</label>
+          <input id="pfFullName" type="text" class="beaton-input" required />
+        </div>
+        <div>
+          <label class="block font-medium mb-1" for="pfSpecialty">Chuyên ngành *</label>
+          <input id="pfSpecialty" type="text" class="beaton-input" required />
+        </div>
+        <div>
+          <label class="block font-medium mb-1" for="pfWorkplace">Đơn vị công tác *</label>
+          <input id="pfWorkplace" type="text" class="beaton-input" required />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="submit" class="btn-primary">Lưu hồ sơ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal xác nhận gửi -->
+  <div id="confirmSubmitModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h2 class="text-xl font-bold text-sky-900 mb-3">Xác nhận gửi đánh giá</h2>
+      <p id="confirmSubmitText" class="mb-5 text-slate-800"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelSubmit" type="button" class="btn-outline">Quay lại</button>
+        <button id="btnConfirmSubmit" type="button" class="btn-primary">Xác nhận gửi</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast-banner hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      addDoc,
+      collection,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import {
+      firebaseConfig,
+      CRITERIA,
+      isCoordinatorEmail,
+      formatDisplayName,
+      escapeHtml,
+      formatTimeVN,
+      formatDateTimeVN,
+      todayISO
+    } from "./firebase-config.js";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    // State
+    let currentUser = null;
+    let userProfile = null;
+    let configData = { title: "Hội đồng Chuyên gia — Back-PAQ-10", version: "T-12", configVersion: 1, isOpen: true, items: [] };
+    let draftState = {
+      ratings: {},        // { itemId: { semantic: 4, idiomatic: 4, experiential: 4, conceptual: 4 } }
+      notes: {},          // { itemId: "..." }
+      itemSavedAt: {},    // { itemId: "HH:MM:SS" }
+      status: "draft",    // "draft" | "submitted"
+      lastSubmittedAt: null,
+      lastSubmissionId: null
+    };
+    let isLockedBySubmission = false;
+    let activeFilter = "all";
+    let saveTimer = null;
+    let profileMandatory = false;
+
+    // DOM refs
+    const loginView = document.getElementById("loginView");
+    const appView = document.getElementById("appView");
+    const btnGoogleSignIn = document.getElementById("btnGoogleSignIn");
+    const loginError = document.getElementById("loginError");
+    const projectTitle = document.getElementById("projectTitle");
+    const versionLabel = document.getElementById("versionLabel");
+    const globalSaveStatus = document.getElementById("globalSaveStatus");
+    const userDisplayBadge = document.getElementById("userDisplayBadge");
+    const linkCoordinator = document.getElementById("linkCoordinator");
+    const lockBanner = document.getElementById("lockBanner");
+    const submittedBanner = document.getElementById("submittedBanner");
+    const submittedAtText = document.getElementById("submittedAtText");
+    const progressSummary = document.getElementById("progressSummary");
+    const jumpNavGrid = document.getElementById("jumpNavGrid");
+    const emptyConfigBox = document.getElementById("emptyConfigBox");
+    const tableWrapper = document.getElementById("tableWrapper");
+    const evaluationTbody = document.getElementById("evaluationTbody");
+    const btnSubmitEval = document.getElementById("btnSubmitEval");
+    const btnUnlockRevise = document.getElementById("btnUnlockRevise");
+    const profileModal = document.getElementById("profileModal");
+    const btnCloseProfile = document.getElementById("btnCloseProfile");
+    const profileForm = document.getElementById("profileForm");
+    const pfTitle = document.getElementById("pfTitle");
+    const pfFullName = document.getElementById("pfFullName");
+    const pfSpecialty = document.getElementById("pfSpecialty");
+    const pfWorkplace = document.getElementById("pfWorkplace");
+    const confirmSubmitModal = document.getElementById("confirmSubmitModal");
+    const confirmSubmitText = document.getElementById("confirmSubmitText");
+    const toastEl = document.getElementById("toast");
+
+    let toastTimer = null;
+    function showToast(msg, type = "info") {
+      toastEl.textContent = msg;
+      toastEl.className = "toast-banner" + (type === "error" ? " error" : type === "success" ? " success" : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3400);
+    }
+
+    function autoResizeTextarea(el) {
+      el.style.height = "auto";
+      el.style.height = Math.max(76, el.scrollHeight) + "px";
+    }
+
+    function isReadOnly() {
+      return isLockedBySubmission || configData.isOpen === false;
+    }
+
+    function isItemComplete(itemId) {
+      const r = draftState.ratings[itemId] || {};
+      return CRITERIA.every(c => [1, 2, 3, 4].includes(Number(r[c.key])));
+    }
+
+    function isItemPartial(itemId) {
+      const r = draftState.ratings[itemId] || {};
+      const cnt = CRITERIA.filter(c => [1, 2, 3, 4].includes(Number(r[c.key]))).length;
+      return cnt > 0 && cnt < CRITERIA.length;
+    }
+
+    function itemHasLowScore(itemId) {
+      const r = draftState.ratings[itemId] || {};
+      return CRITERIA.some(c => {
+        const v = Number(r[c.key]);
+        return v === 1 || v === 2;
+      });
+    }
+
+    function updateProgressAndNav() {
+      const items = configData.items || [];
+      const doneCount = items.filter(it => isItemComplete(it.id)).length;
+      progressSummary.textContent = `Tiến độ: ${doneCount}/${items.length} mục đã chấm đủ`;
+
+      jumpNavGrid.innerHTML = items.map((it, idx) => {
+        const done = isItemComplete(it.id);
+        const partial = isItemPartial(it.id);
+        const low = itemHasLowScore(it.id);
+        const cls = ["nav-pill"];
+        if (done) cls.push("done");
+        else if (partial) cls.push("partial");
+        if (low) cls.push("flag");
+        return `<button type="button" class="${cls.join(" ")}" data-jump="${escapeHtml(it.id)}" title="Mục ${idx + 1}">${idx + 1}</button>`;
+      }).join("");
+
+      jumpNavGrid.querySelectorAll("[data-jump]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.jump;
+          if (activeFilter !== "all") {
+            setFilter("all");
+          }
+          const row = document.getElementById(`item-row-${id}`);
+          if (row) {
+            row.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        });
+      });
+
+      btnSubmitEval.disabled = isReadOnly() || items.length === 0;
+    }
+
+    function setFilter(filterKey) {
+      activeFilter = filterKey;
+      document.querySelectorAll(".filter-btn").forEach(btn => {
+        if (btn.dataset.filter === filterKey) {
+          btn.className = "btn-secondary filter-btn";
+        } else {
+          btn.className = "btn-outline filter-btn";
+        }
+      });
+      renderTable();
+    }
+
+    function renderBanners() {
+      projectTitle.textContent = configData.title || "Hội đồng Chuyên gia — Back-PAQ-10";
+      versionLabel.textContent = configData.version ? `Phiên bản: ${configData.version}` : "";
+      lockBanner.classList.toggle("hidden", configData.isOpen !== false);
+      if (isLockedBySubmission) {
+        submittedBanner.classList.remove("hidden");
+        submittedAtText.textContent = draftState.lastSubmittedAt
+          ? `(lúc ${formatDateTimeVN(draftState.lastSubmittedAt)})`
+          : "";
+      } else {
+        submittedBanner.classList.add("hidden");
+      }
+      btnUnlockRevise.classList.toggle("hidden", configData.isOpen === false);
+    }
+
+    function renderTable() {
+      const items = configData.items || [];
+      if (!items.length) {
+        emptyConfigBox.classList.remove("hidden");
+        tableWrapper.classList.add("hidden");
+        updateProgressAndNav();
+        return;
+      }
+      emptyConfigBox.classList.add("hidden");
+      tableWrapper.classList.remove("hidden");
+
+      const readOnly = isReadOnly();
+      const filtered = items.map((it, idx) => ({ it, idx })).filter(({ it }) => {
+        if (activeFilter === "incomplete") return !isItemComplete(it.id);
+        if (activeFilter === "done") return isItemComplete(it.id);
+        if (activeFilter === "low") return itemHasLowScore(it.id);
+        return true;
+      });
+
+      evaluationTbody.innerHTML = filtered.map(({ it, idx }) => {
+        const ratings = draftState.ratings[it.id] || {};
+        const note = draftState.notes[it.id] || "";
+        const savedAt = draftState.itemSavedAt[it.id] || "";
+        const done = isItemComplete(it.id);
+        const low = itemHasLowScore(it.id);
+
+        const criteriaHtml = CRITERIA.map(c => {
+          const val = Number(ratings[c.key] || 0);
+          const btns = [1, 2, 3, 4].map(n => {
+            const activeCls = val === n ? ` active-${n}` : "";
+            return `<button type="button" class="score-btn${activeCls}" data-item="${escapeHtml(it.id)}" data-crit="${c.key}" data-val="${n}" ${readOnly ? "disabled" : ""}>${n}</button>`;
+          }).join("");
+          return `
+            <div class="flex items-center justify-between gap-2 py-1">
+              <span class="font-medium text-slate-800 whitespace-nowrap">${c.label}</span>
+              <div class="score-group">${btns}</div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <tr id="item-row-${escapeHtml(it.id)}" class="${done ? "row-done" : "row-missing"}">
+            <td class="text-center font-bold text-sky-900">
+              <div>${idx + 1}</div>
+              <div id="stamp-${escapeHtml(it.id)}" class="text-[13px] font-normal text-sky-700 mt-1">${escapeHtml(savedAt)}</div>
+            </td>
+            <td>
+              <div class="pb-2 mb-2 border-b border-slate-200">
+                <span class="text-[13px] font-bold uppercase text-sky-800 block mb-0.5">TIẾNG ANH</span>
+                <div class="text-slate-900 whitespace-pre-wrap">${escapeHtml(it.en)}</div>
+              </div>
+              <div>
+                <span class="text-[13px] font-bold uppercase text-sky-800 block mb-0.5">TIẾNG VIỆT</span>
+                <div class="text-slate-900 font-medium whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
+              </div>
+            </td>
+            <td>
+              ${criteriaHtml}
+            </td>
+            <td>
+              <textarea
+                class="beaton-textarea note-input"
+                data-note-item="${escapeHtml(it.id)}"
+                ${readOnly ? "disabled" : ""}
+              >${escapeHtml(note)}</textarea>
+              ${low ? '<div class="text-[14px] text-red-700 font-medium mt-1">Có tiêu chí ≤ 2 — nên ghi rõ đề xuất chỉnh sửa</div>' : ""}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      if (!filtered.length) {
+        evaluationTbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-slate-600">Không có mục nào trong bộ lọc này.</td></tr>`;
+      }
+
+      // Bind score clicks
+      evaluationTbody.querySelectorAll(".score-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (isReadOnly()) return;
+          const itemId = btn.dataset.item;
+          const crit = btn.dataset.crit;
+          const val = Number(btn.dataset.val);
+          if (!draftState.ratings[itemId]) draftState.ratings[itemId] = {};
+          draftState.ratings[itemId][crit] = val;
+          const stamp = formatTimeVN(new Date());
+          draftState.itemSavedAt[itemId] = stamp;
+
+          // Update row UI immediately
+          const siblingBtns = btn.parentElement.querySelectorAll(".score-btn");
+          siblingBtns.forEach(sb => {
+            sb.className = "score-btn";
+          });
+          btn.classList.add(`active-${val}`);
+
+          const row = document.getElementById(`item-row-${itemId}`);
+          if (row) {
+            row.className = isItemComplete(itemId) ? "row-done" : "row-missing";
+          }
+          const stampEl = document.getElementById(`stamp-${itemId}`);
+          if (stampEl) stampEl.textContent = stamp;
+
+          // Update warning line when score <= 2 changes
+          const noteCell = row ? row.querySelector("td:last-child") : null;
+          if (noteCell) {
+            const existingWarn = noteCell.querySelector(".low-score-warn");
+            const lowNow = itemHasLowScore(itemId);
+            if (lowNow && !existingWarn) {
+              const div = document.createElement("div");
+              div.className = "low-score-warn text-[14px] text-red-700 font-medium mt-1";
+              div.textContent = "Có tiêu chí ≤ 2 — nên ghi rõ đề xuất chỉnh sửa";
+              noteCell.appendChild(div);
+            } else if (!lowNow && existingWarn) {
+              existingWarn.remove();
+            }
+          }
+
+          updateProgressAndNav();
+          scheduleDraftSave();
+        });
+      });
+
+      // Bind note inputs
+      evaluationTbody.querySelectorAll(".note-input").forEach(ta => {
+        autoResizeTextarea(ta);
+        ta.addEventListener("input", () => {
+          autoResizeTextarea(ta);
+          const itemId = ta.dataset.noteItem;
+          draftState.notes[itemId] = ta.value;
+          const stamp = formatTimeVN(new Date());
+          draftState.itemSavedAt[itemId] = stamp;
+          const stampEl = document.getElementById(`stamp-${itemId}`);
+          if (stampEl) stampEl.textContent = stamp;
+          scheduleDraftSave();
+        });
+      });
+
+      updateProgressAndNav();
+    }
+
+    function scheduleDraftSave() {
+      if (!currentUser || isReadOnly()) return;
+      globalSaveStatus.textContent = "Đang lưu...";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => persistDraftNow(), 600);
+    }
+
+    async function persistDraftNow() {
+      if (!currentUser || isReadOnly()) return;
+      try {
+        await setDoc(doc(db, "beaton_expert_drafts", currentUser.uid), {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          profile: userProfile || null,
+          configVersion: configData.configVersion || 1,
+          ratings: draftState.ratings,
+          notes: draftState.notes,
+          itemSavedAt: draftState.itemSavedAt,
+          status: "draft",
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        globalSaveStatus.textContent = `Đã lưu tự động lúc ${formatTimeVN(new Date())}`;
+      } catch (err) {
+        console.error(err);
+        globalSaveStatus.textContent = "Lỗi lưu tự động";
+        showToast("Không thể lưu tự động lên hệ thống. Kiểm tra kết nối mạng.", "error");
+      }
+    }
+
+    async function loadConfigAndDraft() {
+      const cfgSnap = await getDoc(doc(db, "beaton_meta", "expert_config"));
+      if (cfgSnap.exists()) {
+        configData = { ...configData, ...cfgSnap.data() };
+        if (!Array.isArray(configData.items)) configData.items = [];
+      } else {
+        configData.items = [];
+      }
+
+      const draftSnap = await getDoc(doc(db, "beaton_expert_drafts", currentUser.uid));
+      if (draftSnap.exists()) {
+        const d = draftSnap.data();
+        draftState = {
+          ratings: d.ratings || {},
+          notes: d.notes || {},
+          itemSavedAt: d.itemSavedAt || {},
+          status: d.status || "draft",
+          lastSubmittedAt: d.lastSubmittedAt || null,
+          lastSubmissionId: d.lastSubmissionId || null
+        };
+        isLockedBySubmission = d.status === "submitted";
+        if (d.updatedAt) {
+          globalSaveStatus.textContent = `Bản lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`;
+        }
+      } else {
+        draftState = { ratings: {}, notes: {}, itemSavedAt: {}, status: "draft", lastSubmittedAt: null, lastSubmissionId: null };
+        isLockedBySubmission = false;
+        globalSaveStatus.textContent = "";
+      }
+
+      renderBanners();
+      renderTable();
+    }
+
+    async function loadUserProfile() {
+      const snap = await getDoc(doc(db, "beaton_users", currentUser.uid));
+      if (snap.exists()) {
+        userProfile = snap.data();
+      } else {
+        userProfile = null;
+      }
+
+      const complete = userProfile && userProfile.fullName && userProfile.specialty && userProfile.workplace;
+      if (complete) {
+        userDisplayBadge.textContent = formatDisplayName(userProfile);
+      } else {
+        userDisplayBadge.textContent = currentUser.email;
+        openProfileModal(true);
+      }
+    }
+
+    function openProfileModal(mandatory = false) {
+      profileMandatory = mandatory;
+      pfTitle.value = userProfile?.title || "";
+      pfFullName.value = userProfile?.fullName || currentUser?.displayName || "";
+      pfSpecialty.value = userProfile?.specialty || "";
+      pfWorkplace.value = userProfile?.workplace || "";
+      btnCloseProfile.classList.toggle("hidden", mandatory);
+      profileModal.classList.remove("hidden");
+    }
+
+    profileForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fullName = pfFullName.value.trim();
+      const specialty = pfSpecialty.value.trim();
+      const workplace = pfWorkplace.value.trim();
+      if (!fullName || !specialty || !workplace) {
+        showToast("Vui lòng điền đầy đủ các trường bắt buộc.", "error");
+        return;
+      }
+      const payload = {
+        uid: currentUser.uid,
+        email: currentUser.email,
+        title: pfTitle.value.trim(),
+        fullName,
+        specialty,
+        workplace,
+        updatedAt: serverTimestamp()
+      };
+      try {
+        await setDoc(doc(db, "beaton_users", currentUser.uid), payload, { merge: true });
+        userProfile = payload;
+        userDisplayBadge.textContent = formatDisplayName(userProfile);
+        profileModal.classList.add("hidden");
+        showToast("Đã cập nhật hồ sơ.", "success");
+        if (!isReadOnly()) scheduleDraftSave();
+      } catch (err) {
+        console.error(err);
+        showToast("Không thể lưu hồ sơ.", "error");
+      }
+    });
+
+    btnCloseProfile.addEventListener("click", () => {
+      if (!profileMandatory) profileModal.classList.add("hidden");
+    });
+
+    document.getElementById("btnEditProfile").addEventListener("click", () => openProfileModal(false));
+
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => setFilter(btn.dataset.filter));
+    });
+
+    btnUnlockRevise.addEventListener("click", async () => {
+      isLockedBySubmission = false;
+      draftState.status = "draft";
+      renderBanners();
+      renderTable();
+      await persistDraftNow();
+      showToast("Đã mở khóa để chỉnh sửa. Bản đã gửi trước đó vẫn được lưu nguyên vẹn.", "info");
+    });
+
+    btnSubmitEval.addEventListener("click", () => {
+      const items = configData.items || [];
+      if (!items.length) return;
+      if (!userProfile || !userProfile.fullName || !userProfile.specialty || !userProfile.workplace) {
+        openProfileModal(true);
+        return;
+      }
+      const missingIndices = items
+        .map((it, idx) => (isItemComplete(it.id) ? null : idx + 1))
+        .filter(n => n !== null);
+
+      if (missingIndices.length > 0) {
+        showToast(`Chưa chấm đủ ở ${missingIndices.length} mục: ${missingIndices.join(", ")}`, "error");
+        setFilter("incomplete");
+        const firstMissingItem = items[missingIndices[0] - 1];
+        const row = document.getElementById(`item-row-${firstMissingItem.id}`);
+        if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
+      const lowCount = items.filter(it => itemHasLowScore(it.id)).length;
+      confirmSubmitText.textContent =
+        `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục` +
+        (lowCount ? ` (có ${lowCount} mục có tiêu chí ≤ 2 điểm)` : "") +
+        `. Sau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`;
+      confirmSubmitModal.classList.remove("hidden");
+    });
+
+    document.getElementById("btnCancelSubmit").addEventListener("click", () => {
+      confirmSubmitModal.classList.add("hidden");
+    });
+
+    document.getElementById("btnConfirmSubmit").addEventListener("click", async () => {
+      const btn = document.getElementById("btnConfirmSubmit");
+      btn.disabled = true;
+      try {
+        clearTimeout(saveTimer);
+        const itemsSnapshot = (configData.items || []).map((it, idx) => ({
+          id: it.id,
+          stt: idx + 1,
+          en: it.en,
+          vi: it.vi
+        }));
+
+        const submissionPayload = {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          profile: {
+            title: userProfile.title || "",
+            fullName: userProfile.fullName,
+            specialty: userProfile.specialty,
+            workplace: userProfile.workplace,
+            displayName: formatDisplayName(userProfile)
+          },
+          projectTitle: configData.title || "",
+          version: configData.version || "",
+          configVersion: configData.configVersion || 1,
+          itemCount: itemsSnapshot.length,
+          itemsSnapshot,
+          ratings: draftState.ratings,
+          notes: draftState.notes,
+          submittedAt: serverTimestamp()
+        };
+
+        const docRef = await addDoc(collection(db, "beaton_expert_history"), submissionPayload);
+        await setDoc(doc(db, "beaton_expert_drafts", currentUser.uid), {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          profile: submissionPayload.profile,
+          configVersion: configData.configVersion || 1,
+          ratings: draftState.ratings,
+          notes: draftState.notes,
+          itemSavedAt: draftState.itemSavedAt,
+          status: "submitted",
+          lastSubmissionId: docRef.id,
+          lastSubmittedAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+
+        draftState.status = "submitted";
+        draftState.lastSubmissionId = docRef.id;
+        draftState.lastSubmittedAt = new Date();
+        isLockedBySubmission = true;
+
+        confirmSubmitModal.classList.add("hidden");
+        renderBanners();
+        renderTable();
+        globalSaveStatus.textContent = `Đã nộp lúc ${formatTimeVN(new Date())}`;
+        showToast("Đã gửi đánh giá thành công!", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Gửi đánh giá thất bại. Vui lòng thử lại.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("btnExportMyExcel").addEventListener("click", () => {
+      const items = configData.items || [];
+      if (!items.length) {
+        showToast("Chưa có dữ liệu mục để xuất.", "error");
+        return;
+      }
+      const rows = items.map((it, idx) => {
+        const r = draftState.ratings[it.id] || {};
+        return {
+          "STT": idx + 1,
+          "TIẾNG ANH": it.en,
+          "TIẾNG VIỆT": it.vi,
+          "NGỮ NGHĨA (1-4)": r.semantic || "",
+          "THÀNH NGỮ (1-4)": r.idiomatic || "",
+          "TRẢI NGHIỆM (1-4)": r.experiential || "",
+          "KHÁI NIỆM (1-4)": r.conceptual || "",
+          "ĐỀ XUẤT / GHI CHÚ": draftState.notes[it.id] || ""
+        };
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [
+        { wch: 6 }, { wch: 42 }, { wch: 42 },
+        { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 36 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "DanhGia");
+      const safeName = (userProfile ? formatDisplayName(userProfile) : currentUser.email)
+        .replace(/[^a-zA-Z0-9\u00C0-\u024F\u1EA0-\u1EF9 ]/g, "")
+        .trim()
+        .replace(/\s+/g, "_");
+      XLSX.writeFile(wb, `DanhGiaChuyenGia_${safeName}_${todayISO()}.xlsx`);
+    });
+
+    btnGoogleSignIn.addEventListener("click", async () => {
+      loginError.classList.add("hidden");
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error(err);
+        loginError.textContent = err.code === "auth/popup-blocked"
+          ? "Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup rồi thử lại."
+          : "Đăng nhập Google không thành công. Vui lòng thử lại.";
+        loginError.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btnSignOut").addEventListener("click", async () => {
+      clearTimeout(saveTimer);
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user;
+      if (!user) {
+        appView.classList.add("hidden");
+        loginView.classList.remove("hidden");
+        return;
+      }
+      loginView.classList.add("hidden");
+      appView.classList.remove("hidden");
+      linkCoordinator.classList.toggle("hidden", !isCoordinatorEmail(user.email));
+      await loadUserProfile();
+      await loadConfigAndDraft();
+    });
+  </script>
+</body>
+</html>
