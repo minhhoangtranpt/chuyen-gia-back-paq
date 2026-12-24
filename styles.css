@@ -7,7 +7,7 @@
 .beaton-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 900px;
+  min-width: 920px;
 }
 
 .beaton-table thead th {
@@ -19,7 +19,7 @@
   letter-spacing: 0.04em;
   text-align: center;
   vertical-align: middle;
-  padding: 0.75rem 0.75rem;
+  padding: 0.75rem;
   border-bottom: 1px solid #bae6fd; /* sky-200 */
   border-right: 1px solid #bae6fd;
 }
@@ -43,58 +43,58 @@
   border-bottom: none;
 }
 
-/* Score buttons (1–4) */
-.score-btn {
-  width: 2.25rem;
-  height: 2.125rem;
-  border-radius: 0.5rem;
-  border: 1px solid #bae6fd; /* sky-200 */
-  background-color: #ffffff;
-  color: #0c4a6e;            /* sky-900 */
-  font-size: 0.875rem;
-  font-weight: 700;
-  display: inline-flex;
+/* Nút chọn mức độ phù hợp (1–4) */
+.score-choice {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.125rem;
+  padding: 0.5rem 0.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid #bae6fd;
+  background-color: #ffffff;
+  color: #0c4a6e;
+  line-height: 1.2;
   transition: all 0.12s ease;
   cursor: pointer;
 }
 
-.score-btn:hover:not(:disabled) {
-  background-color: #f0f9ff; /* sky-50 */
-  border-color: #38bdf8;     /* sky-400 */
+.score-choice:hover:not(:disabled) {
+  background-color: #f0f9ff;
+  border-color: #38bdf8;
 }
 
-.score-btn:disabled {
+.score-choice:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.score-btn.active-1 {
+.score-choice.active-1 {
   background-color: #e11d48; /* rose-600 */
   border-color: #be123c;
   color: #ffffff;
 }
 
-.score-btn.active-2 {
+.score-choice.active-2 {
   background-color: #d97706; /* amber-600 */
   border-color: #b45309;
   color: #ffffff;
 }
 
-.score-btn.active-3 {
+.score-choice.active-3 {
   background-color: #0ea5e9; /* sky-500 */
   border-color: #0284c7;
   color: #ffffff;
 }
 
-.score-btn.active-4 {
+.score-choice.active-4 {
   background-color: #059669; /* emerald-600 */
   border-color: #047857;
   color: #ffffff;
 }
 
-/* Jump navigation pills */
+/* Thanh nhảy nhanh từng mục */
 .nav-pill {
   min-width: 2.25rem;
   height: 2.125rem;
@@ -134,14 +134,14 @@
   outline-offset: 1px;
 }
 
-/* Auto-resize textarea */
+/* Textarea tự giãn theo nội dung */
 .auto-textarea {
   resize: none;
   overflow: hidden;
-  min-height: 4.5rem;
+  min-height: 4.25rem;
 }
 
-/* Subtle scrollbar */
+/* Thanh cuộn */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
