@@ -133,6 +133,17 @@ function normalizeItems(rawItems) {
   }));
 }
 
+function getScoreBtnClass(value, selected) {
+  const base = "px-2 py-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 leading-tight disabled:opacity-60 disabled:cursor-not-allowed";
+  if (!selected) {
+    return `${base} bg-white border-sky-200 text-sky-950 hover:bg-sky-50 hover:border-sky-400`;
+  }
+  if (value === 1) return `${base} bg-rose-600 border-rose-700 text-white shadow-sm`;
+  if (value === 2) return `${base} bg-amber-500 border-amber-600 text-white shadow-sm`;
+  if (value === 3) return `${base} bg-sky-500 border-sky-600 text-white shadow-sm`;
+  return `${base} bg-emerald-600 border-emerald-700 text-white shadow-sm`;
+}
+
 if (!firebaseConfig?.apiKey || !firebaseConfig?.projectId) {
   document.getElementById("firebase-config-notice")?.classList.remove("hidden");
 }
@@ -151,6 +162,7 @@ provider.setCustomParameters({ prompt: "select_account" });
 // State
 let currentUser = null;
 let userProfile = null;
+let workspaceRendered = false;
 let configData = {
   title: DEFAULT_TOOL_NAME,
   configVersion: 1,
@@ -181,17 +193,6 @@ function showScreen(id) {
 function updateUserHeader(displayName, email) {
   document.getElementById("user-display-name").textContent = displayName || email || "—";
   document.getElementById("user-display-email").textContent = email || "";
-}
-
-function showRuntimeError(msg) {
-  const txt = document.getElementById("runtime-error-text");
-  const banner = document.getElementById("runtime-error-banner");
-  if (txt) txt.textContent = msg;
-  if (banner) banner.classList.remove("hidden");
-}
-
-function hideRuntimeError() {
-  document.getElementById("runtime-error-banner")?.classList.add("hidden");
 }
 
 function openModal(id) {
@@ -250,7 +251,7 @@ function showConfirm({ title, message, okText = "Đồng ý", onConfirm }) {
 
 function autoResizeTextarea(el) {
   el.style.height = "auto";
-  el.style.height = Math.max(68, el.scrollHeight) + "px";
+  el.style.height = Math.max(70, el.scrollHeight) + "px";
 }
 
 function applyToolNameToUI(title) {
@@ -260,6 +261,155 @@ function applyToolNameToUI(title) {
   const loginH1 = document.getElementById("login-tool-name");
   if (h1) h1.textContent = clean;
   if (loginH1) loginH1.textContent = clean;
+}
+
+function ensureWorkspaceShell() {
+  if (workspaceRendered) return;
+  const main = document.getElementById("app-content");
+  main.innerHTML = `
+    <div class="space-y-4">
+      <!-- Banner báo lỗi kết nối -->
+      <div id="runtime-error-banner" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800 flex flex-wrap items-center justify-between gap-3">
+        <span id="runtime-error-text" class="font-medium"></span>
+        <button type="button" onclick="retryLoadData()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition">
+          Thử lại
+        </button>
+      </div>
+
+      <!-- Cảnh báo đợt đánh giá đang khóa -->
+      <div id="lock-banner" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+        <strong>Đợt đánh giá hiện đang tạm khóa bởi điều phối viên.</strong> Thầy/Cô vẫn có thể xem lại và xuất Excel kết quả đã chấm.
+      </div>
+
+      <!-- Thông báo đã gửi bản đánh giá -->
+      <div id="submitted-banner" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="font-bold">Đã gửi bản đánh giá cho điều phối viên</span>
+          <span id="submitted-at-text" class="ml-1.5 text-emerald-800"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openSubmittedPreviewModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
+            Xem bản đánh giá đã gửi
+          </button>
+          <button id="unlock-revise-btn" type="button" onclick="handleUnlockRevise()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            Chỉnh sửa &amp; Gửi bản đánh giá mới
+          </button>
+        </div>
+      </div>
+
+      <!-- Bảng hướng dẫn đánh giá -->
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+        <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold">Hướng dẫn đánh giá mức độ phù hợp</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <a id="link-coordinator" href="./coordinator.html" class="hidden px-3 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Trang điều phối
+            </a>
+            <button type="button" onclick="openOriginalPreviewModal()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Xem bản gốc
+            </button>
+            <button type="button" onclick="exportMyExcel()" class="px-3 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+              Xuất Excel
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr class="bg-sky-50 text-sky-950 border-b border-sky-200">
+                <th class="px-3 py-2 text-center text-xs font-bold uppercase w-16 border-r border-sky-100">Điểm</th>
+                <th class="px-3 py-2 text-left text-xs font-bold uppercase w-44 border-r border-sky-100">Mức độ</th>
+                <th class="px-3 py-2 text-left text-xs font-bold uppercase">Ý nghĩa</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-sky-100 text-slate-700">
+              <tr>
+                <td class="px-3 py-2 text-center font-bold text-rose-600 border-r border-sky-100">1</td>
+                <td class="px-3 py-2 font-semibold text-rose-700 border-r border-sky-100">Không phù hợp</td>
+                <td class="px-3 py-2">Bản dịch sai nghĩa hoặc làm mất hoàn toàn nội dung của bản gốc; phải dịch lại.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2 text-center font-bold text-amber-600 border-r border-sky-100">2</td>
+                <td class="px-3 py-2 font-semibold text-amber-700 border-r border-sky-100">Ít phù hợp</td>
+                <td class="px-3 py-2">Truyền tải được một phần ý nghĩa nhưng còn sai lệch/mơ hồ; cần chỉnh sửa đáng kể.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2 text-center font-bold text-sky-600 border-r border-sky-100">3</td>
+                <td class="px-3 py-2 font-semibold text-sky-700 border-r border-sky-100">Phù hợp</td>
+                <td class="px-3 py-2">Truyền tải đúng ý nghĩa, chỉ cần chỉnh sửa nhỏ về từ ngữ hoặc cách diễn đạt.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2 text-center font-bold text-emerald-600 border-r border-sky-100">4</td>
+                <td class="px-3 py-2 font-semibold text-emerald-700 border-r border-sky-100">Rất phù hợp</td>
+                <td class="px-3 py-2">Tương đương hoàn toàn với bản gốc về ngữ nghĩa, ngữ dụng và văn hoá; không cần chỉnh sửa.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Thanh tiến độ, lọc & nhảy nhanh -->
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-filter="all" onclick="setFilter('all')" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-white border border-sky-500 transition">Tất cả</button>
+            <button type="button" data-filter="incomplete" onclick="setFilter('incomplete')" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Chưa hoàn thành</button>
+            <button type="button" data-filter="done" onclick="setFilter('done')" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Đã hoàn thành</button>
+            <button type="button" data-filter="revise" onclick="setFilter('revise')" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Cần góp ý (1–3)</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="save-status" class="text-xs text-sky-700 font-medium"></span>
+            <span id="progress-summary" class="text-xs font-bold text-sky-950 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200">0/0 mục hoàn thành</span>
+            <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
+              Gửi bản đánh giá cho điều phối viên
+            </button>
+          </div>
+        </div>
+        <div id="jump-nav-grid" class="flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- Trạng thái chưa công bố bộ mục -->
+      <div id="empty-config-box" class="hidden bg-white rounded-2xl border border-sky-200 shadow-sm p-10 text-center space-y-1.5">
+        <p class="text-base font-bold text-sky-950">Chưa có bộ mục nào được công bố</p>
+        <p class="text-sm text-slate-600">Điều phối viên cần nhập và lưu danh sách mục đánh giá tại trang điều phối.</p>
+      </div>
+
+      <!-- Bảng đánh giá 4 cột -->
+      <div id="table-wrapper" class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide border-r border-sky-200 w-16">STT</th>
+                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide border-r border-sky-200 w-[27%]">TIẾNG ANH</th>
+                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide border-r border-sky-200 w-[27%]">TIẾNG VIỆT</th>
+                <th class="px-3 py-3 text-center text-xs font-bold uppercase tracking-wide">MỨC ĐỘ PHÙ HỢP</th>
+              </tr>
+            </thead>
+            <tbody id="evaluation-tbody" class="divide-y divide-sky-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Nút gửi cuối bảng -->
+      <div id="bottom-submit-bar" class="hidden flex justify-end pt-1">
+        <button id="submit-eval-btn-bottom" type="button" onclick="handleSubmitClick()" class="px-5 py-2.5 text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
+          Gửi bản đánh giá cho điều phối viên
+        </button>
+      </div>
+    </div>
+  `;
+  workspaceRendered = true;
+}
+
+function showRuntimeError(msg) {
+  ensureWorkspaceShell();
+  document.getElementById("runtime-error-text").textContent = msg;
+  document.getElementById("runtime-error-banner").classList.remove("hidden");
+}
+
+function hideRuntimeError() {
+  document.getElementById("runtime-error-banner")?.classList.add("hidden");
 }
 
 function isReadOnly() {
@@ -274,6 +424,7 @@ function getItemStatus(itemId) {
 }
 
 function updateProgressAndNav() {
+  if (!workspaceRendered) return;
   const items = configData.items || [];
   const doneCount = items.filter(it => getItemStatus(it.id) === "done").length;
   document.getElementById("progress-summary").textContent = `${doneCount}/${items.length} mục hoàn thành`;
@@ -282,11 +433,11 @@ function updateProgressAndNav() {
   navGrid.innerHTML = items.map((it, idx) => {
     const st = getItemStatus(it.id);
     const score = getScoreValue(draftState.ratings, it.id);
-    const cls = ["nav-pill"];
-    if (st === "done") cls.push("done");
-    else if (st === "needs_note") cls.push("partial");
-    if (score >= 1 && score <= 3 && st !== "done") cls.push("flag");
-    return `<button type="button" class="${cls.join(" ")}" data-jump="${escapeHtml(it.id)}">${idx + 1}</button>`;
+    let tone = "bg-white border-sky-200 text-sky-900 hover:bg-sky-50 hover:border-sky-400";
+    if (st === "done") tone = "bg-sky-500 border-sky-600 text-white";
+    else if (st === "needs_note") tone = "bg-amber-100 border-amber-400 text-amber-900 ring-1 ring-rose-500";
+    else if (score >= 1 && score <= 3) tone = "bg-amber-50 border-amber-300 text-amber-900";
+    return `<button type="button" class="min-w-[2.1rem] h-8 px-1.5 rounded-lg border text-xs font-semibold transition ${tone}" data-jump="${escapeHtml(it.id)}">${idx + 1}</button>`;
   }).join("");
 
   navGrid.querySelectorAll("[data-jump]").forEach(btn => {
@@ -297,7 +448,10 @@ function updateProgressAndNav() {
     });
   });
 
-  document.getElementById("submit-eval-btn").disabled = isReadOnly() || items.length === 0;
+  const disabled = isReadOnly() || items.length === 0;
+  document.getElementById("submit-eval-btn").disabled = disabled;
+  const bottomBtn = document.getElementById("submit-eval-btn-bottom");
+  if (bottomBtn) bottomBtn.disabled = disabled;
 }
 
 function setFilter(filterKey) {
@@ -305,14 +459,17 @@ function setFilter(filterKey) {
   document.querySelectorAll(".filter-btn").forEach(btn => {
     const active = btn.dataset.filter === filterKey;
     btn.className = active
-      ? "filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition"
-      : "filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition";
+      ? "filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-white border border-sky-500 transition"
+      : "filter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition";
   });
   renderTable();
 }
+window.setFilter = setFilter;
 
 function renderBanners() {
+  ensureWorkspaceShell();
   applyToolNameToUI(configData.title);
+  document.getElementById("link-coordinator")?.classList.toggle("hidden", !isCoordinatorEmail(currentUser?.email));
   document.getElementById("lock-banner").classList.toggle("hidden", configData.isOpen !== false);
   const subBanner = document.getElementById("submitted-banner");
   if (isLockedBySubmission) {
@@ -327,6 +484,7 @@ function renderBanners() {
 }
 
 function renderTable() {
+  ensureWorkspaceShell();
   const activeEl = document.activeElement;
   const activeNoteId = activeEl?.dataset?.noteItem || null;
   const selStart = activeNoteId ? activeEl.selectionStart : null;
@@ -335,16 +493,19 @@ function renderTable() {
   const items = configData.items || [];
   const emptyBox = document.getElementById("empty-config-box");
   const tableWrap = document.getElementById("table-wrapper");
+  const bottomBar = document.getElementById("bottom-submit-bar");
   const tbody = document.getElementById("evaluation-tbody");
 
   if (!items.length) {
     emptyBox.classList.remove("hidden");
     tableWrap.classList.add("hidden");
+    bottomBar.classList.add("hidden");
     updateProgressAndNav();
     return;
   }
   emptyBox.classList.add("hidden");
   tableWrap.classList.remove("hidden");
+  bottomBar.classList.toggle("hidden", isReadOnly());
 
   const readOnly = isReadOnly();
   const filtered = items.map((it, idx) => ({ it, idx })).filter(({ it }) => {
@@ -357,7 +518,7 @@ function renderTable() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-sm text-slate-500">Không có mục nào trong bộ lọc này.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-sm text-slate-500">Không có mục nào trong bộ lọc này.</td></tr>`;
     updateProgressAndNav();
     return;
   }
@@ -370,32 +531,35 @@ function renderTable() {
     const showNoteBox = score >= 1 && score <= 3;
     const missingNote = showNoteBox && String(note).trim().length === 0;
 
-    const scoreBtns = SCORE_LEVELS.map(lvl => {
-      const activeCls = score === lvl.value ? ` active-${lvl.value}` : "";
-      return `
-        <button type="button" class="score-choice${activeCls}" data-item="${escapeHtml(it.id)}" data-val="${lvl.value}" ${readOnly ? "disabled" : ""}>
-          <span class="text-sm font-extrabold">${lvl.value}</span>
-          <span class="text-[11px] font-medium text-center">${lvl.label}</span>
-        </button>
-      `;
-    }).join("");
+    const scoreBtns = SCORE_LEVELS.map(lvl => `
+      <button
+        type="button"
+        class="score-choice ${getScoreBtnClass(lvl.value, score === lvl.value)}"
+        data-item="${escapeHtml(it.id)}"
+        data-val="${lvl.value}"
+        ${readOnly ? "disabled" : ""}
+      >
+        <span class="text-sm font-bold">${lvl.value}</span>
+        <span class="text-[11px] font-medium">${lvl.label}</span>
+      </button>
+    `).join("");
 
     return `
       <tr id="item-row-${escapeHtml(it.id)}" class="${st === "done" ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors">
-        <td class="text-center">
+        <td class="px-3 py-3 text-center align-middle border-r border-sky-100">
           <div class="text-sm font-bold text-sky-950">${idx + 1}</div>
           <div id="stamp-${escapeHtml(it.id)}" class="text-[11px] font-mono text-sky-600 mt-1">${escapeHtml(savedAt)}</div>
         </td>
-        <td class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.en)}</td>
-        <td class="text-sm font-medium text-sky-950 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
-        <td>
-          <div class="grid grid-cols-4 gap-1.5">${scoreBtns}</div>
+        <td class="px-3 py-3 align-middle border-r border-sky-100 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.en)}</td>
+        <td class="px-3 py-3 align-middle border-r border-sky-100 text-sm font-medium text-sky-950 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
+        <td class="px-3 py-3 align-middle">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">${scoreBtns}</div>
           <div id="note-box-${escapeHtml(it.id)}" class="${showNoteBox ? "" : "hidden "}mt-2.5 space-y-1">
             <label class="block text-xs font-semibold text-sky-950">
               Góp ý chỉnh sửa <span class="text-rose-600">*</span>
             </label>
             <textarea
-              class="auto-textarea note-input w-full px-3 py-2 text-sm rounded-xl border ${missingNote ? "border-rose-300 bg-rose-50/30" : "border-sky-200 bg-white"} focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none disabled:bg-slate-50 disabled:text-slate-600 text-sky-950"
+              class="note-input w-full px-3 py-2 text-sm rounded-xl border resize-none overflow-hidden ${missingNote ? "border-rose-300 bg-rose-50/30" : "border-sky-200 bg-white"} focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none disabled:bg-slate-50 disabled:text-slate-600 text-sky-950"
               data-note-item="${escapeHtml(it.id)}"
               ${readOnly ? "disabled" : ""}
             >${escapeHtml(note)}</textarea>
@@ -418,9 +582,9 @@ function renderTable() {
       draftState.itemSavedAt[itemId] = stamp;
 
       btn.parentElement.querySelectorAll(".score-choice").forEach(sb => {
-        sb.className = "score-choice";
+        const sbVal = Number(sb.dataset.val);
+        sb.className = `score-choice ${getScoreBtnClass(sbVal, sbVal === val)}`;
       });
-      btn.classList.add(`active-${val}`);
 
       const noteBox = document.getElementById(`note-box-${itemId}`);
       const noteReq = document.getElementById(`note-req-${itemId}`);
@@ -497,7 +661,8 @@ function renderTable() {
 
 function scheduleDraftSave() {
   if (!currentUser || isReadOnly()) return;
-  document.getElementById("save-status").textContent = "Đang lưu...";
+  const el = document.getElementById("save-status");
+  if (el) el.textContent = "Đang lưu...";
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => persistDraftNow(), 600);
 }
@@ -532,10 +697,12 @@ async function persistDraftNow() {
       status: "draft",
       updatedAt: serverTimestamp()
     }, { merge: true });
-    document.getElementById("save-status").textContent = `Đã lưu lúc ${formatTimeVN(new Date())}`;
+    const el = document.getElementById("save-status");
+    if (el) el.textContent = `Đã lưu lúc ${formatTimeVN(new Date())}`;
   } catch (err) {
     console.error(err);
-    document.getElementById("save-status").textContent = "Lỗi lưu tự động";
+    const el = document.getElementById("save-status");
+    if (el) el.textContent = "Lỗi lưu tự động";
     showToast("Không thể lưu tự động lên hệ thống.", "error");
   }
 }
@@ -596,13 +763,13 @@ async function loadUserDraft() {
         lastSubmissionId: d.lastSubmissionId || null
       };
       isLockedBySubmission = d.status === "submitted";
-      document.getElementById("save-status").textContent = d.updatedAt
-        ? `Lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`
-        : "";
+      const el = document.getElementById("save-status");
+      if (el) el.textContent = d.updatedAt ? `Lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}` : "";
     } else {
       draftState = { ratings: {}, notes: {}, itemSavedAt: {}, status: "draft", lastSubmittedAt: null, lastSubmissionId: null };
       isLockedBySubmission = false;
-      document.getElementById("save-status").textContent = "";
+      const el = document.getElementById("save-status");
+      if (el) el.textContent = "";
     }
   } catch (err) {
     console.error("Draft load error:", err);
@@ -661,7 +828,6 @@ window.handleLogout = async () => {
   clearTimeout(saveTimer);
   if (unsubConfig) { unsubConfig(); unsubConfig = null; }
   lastConfigSignature = "";
-  document.getElementById("link-coordinator")?.classList.add("hidden");
   await signOut(auth);
 };
 
@@ -684,7 +850,7 @@ window.handleProfileSetupSubmit = async (e) => {
       specialty: document.getElementById("setup-specialty").value.trim(),
       org: document.getElementById("setup-org").value.trim()
     });
-    document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(currentUser.email));
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     subscribeRealtimeConfig();
     await loadUserDraft();
@@ -747,24 +913,26 @@ window.openOriginalPreviewModal = () => {
   } else {
     body.innerHTML = `
       <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
-        <table class="beaton-table" style="min-width: 640px;">
-          <thead>
-            <tr>
-              <th style="width: 64px;">STT</th>
-              <th>TIẾNG ANH</th>
-              <th>TIẾNG VIỆT</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map((it, i) => `
-              <tr>
-                <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-                <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(it.en)}</td>
-                <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+                <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-16 border-r border-sky-200">STT</th>
+                <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-200">TIẾNG ANH</th>
+                <th class="px-3 py-2.5 text-left text-xs font-bold uppercase">TIẾNG VIỆT</th>
               </tr>
-            `).join("")}
-          </tbody>
-        </table>
+            </thead>
+            <tbody class="divide-y divide-sky-100">
+              ${items.map((it, i) => `
+                <tr>
+                  <td class="px-3 py-2.5 text-center font-bold text-sky-950 border-r border-sky-100">${i + 1}</td>
+                  <td class="px-3 py-2.5 text-slate-700 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(it.en)}</td>
+                  <td class="px-3 py-2.5 font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   }
@@ -777,32 +945,34 @@ window.openSubmittedPreviewModal = () => {
     `Bản đánh giá đã gửi — ${formatDisplayName(userProfile) || currentUser?.email || ""}`;
   document.getElementById("submitted-preview-modal-body").innerHTML = `
     <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
-      <table class="beaton-table" style="min-width: 760px;">
-        <thead>
-          <tr>
-            <th style="width: 56px;">STT</th>
-            <th>TIẾNG ANH</th>
-            <th>TIẾNG VIỆT</th>
-            <th style="width: 150px;">MỨC ĐỘ PHÙ HỢP</th>
-            <th>GÓP Ý CHỈNH SỬA</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${items.map((it, i) => {
-            const score = getScoreValue(draftState.ratings, it.id);
-            const note = score <= 3 ? (draftState.notes[it.id] || "") : "";
-            return `
-              <tr>
-                <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-                <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(it.en)}</td>
-                <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
-                <td class="text-center text-sm font-bold text-sky-950">${score ? `${score} - ${getLevelLabel(score)}` : "—"}</td>
-                <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
-              </tr>
-            `;
-          }).join("")}
-        </tbody>
-      </table>
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-sm">
+          <thead>
+            <tr class="bg-sky-100 text-sky-950 border-b border-sky-200">
+              <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-14 border-r border-sky-200">STT</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-200">TIẾNG ANH</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase border-r border-sky-200">TIẾNG VIỆT</th>
+              <th class="px-3 py-2.5 text-center text-xs font-bold uppercase w-40 border-r border-sky-200">MỨC ĐỘ PHÙ HỢP</th>
+              <th class="px-3 py-2.5 text-left text-xs font-bold uppercase">GÓP Ý CHỈNH SỬA</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-sky-100">
+            ${items.map((it, i) => {
+              const score = getScoreValue(draftState.ratings, it.id);
+              const note = score <= 3 ? (draftState.notes[it.id] || "") : "";
+              return `
+                <tr>
+                  <td class="px-3 py-2.5 text-center font-bold text-sky-950 border-r border-sky-100">${i + 1}</td>
+                  <td class="px-3 py-2.5 text-slate-700 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(it.en)}</td>
+                  <td class="px-3 py-2.5 font-medium text-sky-950 whitespace-pre-wrap border-r border-sky-100">${escapeHtml(it.vi)}</td>
+                  <td class="px-3 py-2.5 text-center font-bold text-sky-950 border-r border-sky-100">${score ? `${score} - ${getLevelLabel(score)}` : "—"}</td>
+                  <td class="px-3 py-2.5 text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
   openModal("submitted-preview-modal");
@@ -904,7 +1074,8 @@ window.handleSubmitClick = () => {
 
       renderBanners();
       renderTable();
-      document.getElementById("save-status").textContent = `Đã gửi lúc ${formatTimeVN(new Date())}`;
+      const el = document.getElementById("save-status");
+      if (el) el.textContent = `Đã gửi lúc ${formatTimeVN(new Date())}`;
       showToast("Đã gửi bản đánh giá thành công!", "success");
     }
   });
@@ -938,10 +1109,6 @@ window.exportMyExcel = () => {
   XLSX.writeFile(wb, `BanDanhGia_${safeName}_${todayISO()}.xlsx`);
 };
 
-document.querySelectorAll(".filter-btn").forEach(btn => {
-  btn.addEventListener("click", () => setFilter(btn.dataset.filter));
-});
-
 let authResolved = false;
 setTimeout(() => {
   if (!authResolved) showScreen("login-screen");
@@ -952,7 +1119,6 @@ onAuthStateChanged(auth, async (user) => {
   currentUser = user;
   if (unsubConfig) { unsubConfig(); unsubConfig = null; }
   lastConfigSignature = "";
-  document.getElementById("link-coordinator")?.classList.add("hidden");
 
   if (!user) {
     showScreen("login-screen");
@@ -975,14 +1141,14 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     updateUserHeader(formatDisplayName(userProfile), user.email);
-    document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     subscribeRealtimeConfig();
     await loadUserDraft();
   } catch (err) {
     console.error("Auth init error:", err);
     updateUserHeader(user.displayName, user.email);
-    document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
+    ensureWorkspaceShell();
     showScreen("workspace-wrapper");
     subscribeRealtimeConfig();
     showRuntimeError(
