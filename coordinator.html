@@ -148,7 +148,6 @@
 
   <!-- Không gian làm việc -->
   <div id="workspace-wrapper" class="hidden flex-1 flex flex-col">
-    <!-- Header gọn đúng chuẩn Web Dịch Thích Nghi Beaton -->
     <header class="no-print bg-white border-b border-sky-200 sticky top-0 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
@@ -163,8 +162,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <div class="flex items-center gap-2 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
-            <div id="user-display-name" class="text-xs font-bold text-sky-950 leading-tight">—</div>
+          <div class="flex items-center gap-2.5 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
+            <div class="leading-tight">
+              <div id="user-display-name" class="text-xs font-bold text-sky-950">—</div>
+              <div id="user-display-email" class="text-[11px] font-mono text-sky-700"></div>
+            </div>
             <button type="button" onclick="openProfileEditModal()" class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
               Sửa thông tin
             </button>
@@ -178,30 +180,29 @@
 
     <main id="app-content" class="no-print flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
 
-      <!-- Thanh điều hướng Tabs & tác vụ nhanh -->
+      <!-- Thanh điều hướng Tabs -->
       <div class="bg-white rounded-2xl border border-sky-200 shadow-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" data-tab="overview" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 text-white transition">Tổng quan &amp; CVI</button>
-          <button type="button" data-tab="experts" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Thành viên &amp; Bài nộp</button>
+          <button type="button" data-tab="experts" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Thành viên &amp; Bản đánh giá</button>
           <button type="button" data-tab="items" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Chỉnh sửa bộ công cụ &amp; mục</button>
           <button type="button" data-tab="export" class="tab-btn px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-xl text-sky-800 hover:bg-sky-50 transition">Xuất báo cáo Excel</button>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <a href="./expert.html" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
-            Trang chuyên gia
-          </a>
-          <button type="button" onclick="refreshAllData()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
-            Tải lại dữ liệu
-          </button>
-        </div>
+        <a href="./expert.html" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
+          Trang chuyên gia
+        </a>
       </div>
 
       <!-- TAB 1: TỔNG QUAN & CVI -->
       <section id="tab-overview" class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
-            <div class="text-xs font-semibold text-sky-700">Chuyên gia đã nộp / Đang chấm</div>
+            <div class="text-xs font-semibold text-sky-700">Chuyên gia đã gửi / Đang chấm</div>
             <div id="kpi-experts" class="text-2xl font-extrabold text-sky-950 mt-1">0 / 0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+            <div class="text-xs font-semibold text-sky-700">Số mục đang đánh giá</div>
+            <div id="kpi-item-count" class="text-2xl font-extrabold text-sky-950 mt-1">0</div>
           </div>
           <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
             <div class="text-xs font-semibold text-sky-700">Điểm trung bình toàn bộ (1–4)</div>
@@ -211,22 +212,10 @@
             <div class="text-xs font-semibold text-sky-700">S-CVI/Ave &nbsp;/&nbsp; S-CVI/UA</div>
             <div id="kpi-scvi" class="text-2xl font-extrabold text-sky-950 mt-1">—</div>
           </div>
-          <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
-            <div class="text-xs font-semibold text-sky-700">Mục đạt ngưỡng I-CVI</div>
-            <div id="kpi-pass-count" class="text-2xl font-extrabold text-emerald-700 mt-1">—</div>
-          </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
-          <div id="scvi-breakdown" class="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-sky-950"></div>
-          <div class="flex items-center gap-2">
-            <label for="cvi-threshold-select" class="text-xs sm:text-sm font-semibold text-sky-950">Ngưỡng đạt I-CVI:</label>
-            <select id="cvi-threshold-select" class="px-3 py-1.5 text-xs sm:text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950">
-              <option value="0.78">0.78 (6–10 chuyên gia)</option>
-              <option value="0.80">0.80</option>
-              <option value="1.00">1.00 (3–5 chuyên gia)</option>
-            </select>
-          </div>
+        <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4">
+          <div id="scvi-breakdown" class="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-sky-950"></div>
         </div>
 
         <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
@@ -235,13 +224,12 @@
               <thead>
                 <tr>
                   <th style="width: 58px;">STT</th>
-                  <th style="width: 24%;">TIẾNG ANH</th>
-                  <th style="width: 24%;">TIẾNG VIỆT</th>
-                  <th style="width: 78px;">Số CG</th>
-                  <th style="width: 112px;">Điểm TB (±SD)</th>
-                  <th style="width: 96px;">Chọn 3–4</th>
+                  <th style="width: 26%;">TIẾNG ANH</th>
+                  <th style="width: 26%;">TIẾNG VIỆT</th>
+                  <th style="width: 80px;">Số CG</th>
+                  <th style="width: 118px;">Điểm TB (±SD)</th>
+                  <th style="width: 98px;">Chọn 3–4</th>
                   <th style="width: 92px;">I-CVI</th>
-                  <th style="width: 108px;">Kết luận</th>
                   <th style="width: 84px;">Chi tiết</th>
                 </tr>
               </thead>
@@ -251,12 +239,12 @@
         </div>
       </section>
 
-      <!-- TAB 2: THÀNH VIÊN & BÀI NỘP -->
+      <!-- TAB 2: THÀNH VIÊN & BẢN ĐÁNH GIÁ -->
       <section id="tab-experts" class="hidden space-y-4">
         <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
           <label class="flex items-center gap-2 cursor-pointer text-sm font-semibold text-sky-950">
             <input id="chk-latest-only" type="checkbox" checked class="w-4 h-4 rounded accent-sky-500" />
-            Chỉ hiển thị bản nộp mới nhất của mỗi chuyên gia
+            Chỉ hiển thị bản đánh giá mới nhất của mỗi chuyên gia
           </label>
           <div id="expert-stats-line" class="text-xs sm:text-sm font-medium text-sky-800"></div>
         </div>
@@ -269,8 +257,7 @@
                 <thead>
                   <tr>
                     <th style="width: 58px;">STT</th>
-                    <th>Họ và tên</th>
-                    <th>Email</th>
+                    <th>Chuyên gia</th>
                     <th>Chuyên ngành</th>
                     <th>Đơn vị công tác</th>
                     <th>Trạng thái</th>
@@ -285,7 +272,7 @@
         </div>
 
         <div class="space-y-2">
-          <h2 class="text-sm font-bold text-sky-950 uppercase tracking-wide">Lịch sử bài nộp chính thức (không thể xóa)</h2>
+          <h2 class="text-sm font-bold text-sky-950 uppercase tracking-wide">Lịch sử bản đánh giá chính thức (không thể xóa)</h2>
           <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
               <table class="beaton-table">
@@ -293,11 +280,9 @@
                   <tr>
                     <th style="width: 58px;">STT</th>
                     <th>Chuyên gia</th>
-                    <th>Email</th>
-                    <th>Phiên bản</th>
                     <th>Số mục</th>
                     <th>Điểm TB</th>
-                    <th>Thời gian nộp</th>
+                    <th>Thời gian gửi</th>
                     <th style="width: 84px;">Xem</th>
                   </tr>
                 </thead>
@@ -311,15 +296,9 @@
       <!-- TAB 3: CHỈNH SỬA BỘ CÔNG CỤ & MỤC -->
       <section id="tab-items" class="hidden space-y-4">
         <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="md:col-span-2">
-              <label for="cfg-title" class="block text-xs font-semibold text-sky-950 mb-1">Tên bộ công cụ (tự đồng bộ lên Header trang Điều phối &amp; Chuyên gia)</label>
-              <input id="cfg-title" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
-            </div>
-            <div>
-              <label for="cfg-version" class="block text-xs font-semibold text-sky-950 mb-1">Nhãn phiên bản</label>
-              <input id="cfg-version" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
-            </div>
+          <div>
+            <label for="cfg-title" class="block text-xs font-semibold text-sky-950 mb-1">Tên bộ công cụ (tự đồng bộ lên Header trang Điều phối &amp; Chuyên gia)</label>
+            <input id="cfg-title" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sky-100">
@@ -329,13 +308,7 @@
             </label>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="addItemRow()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 transition">+ Thêm mục</button>
-              <button type="button" onclick="fill24Blank()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Tạo nhanh 24 mục trống</button>
               <button type="button" onclick="openPasteModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Dán từ Excel</button>
-              <label class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition cursor-pointer inline-flex items-center">
-                Nhập Excel (.xlsx / .csv)
-                <input id="file-import-excel" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-              </label>
-              <button type="button" onclick="downloadTemplateExcel()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Tải file mẫu</button>
               <button id="btn-save-config" type="button" onclick="saveConfig()" class="px-4 py-1.5 text-xs font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white shadow-sm transition">Lưu &amp; Cập nhật ngay</button>
             </div>
           </div>
@@ -365,21 +338,18 @@
       <!-- TAB 4: XUẤT BÁO CÁO EXCEL -->
       <section id="tab-export" class="hidden">
         <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-6 max-w-3xl space-y-4">
-          <h2 class="text-base font-bold text-sky-950">Xuất báo cáo tổng hợp Hội đồng chuyên gia</h2>
+          <h2 class="text-base font-bold text-sky-950">Xuất báo cáo Excel tổng hợp</h2>
           <p class="text-sm text-slate-600 leading-relaxed">
-            Tệp Excel tổng hợp lấy bản nộp mới nhất của mỗi chuyên gia, gồm 5 trang tính:
+            Mặc định xuất toàn bộ dữ liệu từ bản đánh giá mới nhất của từng chuyên gia vào 5 trang tính:
             <strong class="text-sky-950">ThongTin_HoiDong</strong>,
             <strong class="text-sky-950">TongHop_CVI</strong> (Điểm TB, SD, I-CVI, S-CVI/Ave, S-CVI/UA),
             <strong class="text-sky-950">MaTran_Diem</strong>,
             <strong class="text-sky-950">ChiTiet_GopY</strong> và
-            <strong class="text-sky-950">LichSu_Nop</strong>.
+            <strong class="text-sky-950">LichSu_Gui</strong>.
           </p>
-          <div class="flex flex-wrap gap-2.5 pt-1">
-            <button type="button" onclick="exportFullExcel()" class="px-4 py-2.5 text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition">
-              Xuất Excel tổng hợp (5 sheet)
-            </button>
-            <button type="button" onclick="exportCVIOnly()" class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-900 border border-sky-200 transition">
-              Xuất bảng Điểm TB &amp; CVI (1 sheet)
+          <div class="pt-1">
+            <button type="button" onclick="exportFullExcel()" class="px-5 py-2.5 text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition">
+              Xuất báo cáo Excel
             </button>
           </div>
         </div>
@@ -448,11 +418,11 @@
     </div>
   </div>
 
-  <!-- Modal Chi tiết 1 bài nộp -->
+  <!-- Modal Chi tiết 1 bản đánh giá -->
   <div id="submitted-preview-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-5xl w-full overflow-hidden border border-sky-200 flex flex-col max-h-[90vh]">
       <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-4 flex items-center justify-between shrink-0">
-        <h3 id="submitted-preview-modal-title" class="font-bold text-base">Lịch sử bài nộp</h3>
+        <h3 id="submitted-preview-modal-title" class="font-bold text-base">Lịch sử bản đánh giá</h3>
         <button type="button" onclick="closeModal('submitted-preview-modal')" class="text-sky-700 hover:text-sky-950 p-1 rounded-lg">✕</button>
       </div>
       <div id="submitted-preview-modal-body" class="p-6 overflow-y-auto flex-1 bg-sky-50/40"></div>
@@ -479,6 +449,20 @@
             <button type="button" onclick="applyPasteData()" class="px-4 py-2 text-xs font-bold rounded-lg bg-sky-500 hover:bg-sky-600 text-white transition">Nạp vào bảng</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Xác nhận dùng chung (bắt buộc cho mọi thao tác lưu/xóa) -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-sky-200">
+      <div class="p-5 space-y-2.5">
+        <h3 id="confirm-title" class="font-bold text-base text-sky-950">Xác nhận thao tác</h3>
+        <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words"></p>
+      </div>
+      <div class="px-5 py-3 bg-sky-50/60 border-t border-sky-100 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('confirm-modal')" class="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">Hủy bỏ</button>
+        <button type="button" id="confirm-ok-btn" class="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white">Đồng ý</button>
       </div>
     </div>
   </div>
