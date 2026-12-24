@@ -13,6 +13,123 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .beaton-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 920px;
+    }
+    .beaton-table thead th {
+      background-color: #e0f2fe;
+      color: #082f49;
+      font-weight: 700;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: center;
+      vertical-align: middle;
+      padding: 0.75rem;
+      border-bottom: 1px solid #bae6fd;
+      border-right: 1px solid #bae6fd;
+    }
+    .beaton-table thead th:last-child {
+      border-right: none;
+    }
+    .beaton-table tbody td {
+      vertical-align: middle;
+      padding: 0.75rem;
+      border-bottom: 1px solid #e0f2fe;
+      border-right: 1px solid #e0f2fe;
+    }
+    .beaton-table tbody td:last-child {
+      border-right: none;
+    }
+    .beaton-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .score-choice {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.125rem;
+      padding: 0.5rem 0.25rem;
+      border-radius: 0.75rem;
+      border: 1px solid #bae6fd;
+      background-color: #ffffff;
+      color: #0c4a6e;
+      line-height: 1.2;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .score-choice:hover:not(:disabled) {
+      background-color: #f0f9ff;
+      border-color: #38bdf8;
+    }
+    .score-choice:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .score-choice.active-1 {
+      background-color: #e11d48;
+      border-color: #be123c;
+      color: #ffffff;
+    }
+    .score-choice.active-2 {
+      background-color: #d97706;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+    .score-choice.active-3 {
+      background-color: #0ea5e9;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .score-choice.active-4 {
+      background-color: #059669;
+      border-color: #047857;
+      color: #ffffff;
+    }
+    .nav-pill {
+      min-width: 2.25rem;
+      height: 2.125rem;
+      padding: 0 0.375rem;
+      border-radius: 0.5rem;
+      border: 1px solid #bae6fd;
+      background-color: #ffffff;
+      color: #082f49;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+    .nav-pill:hover {
+      border-color: #38bdf8;
+      background-color: #f0f9ff;
+    }
+    .nav-pill.done {
+      background-color: #0ea5e9;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .nav-pill.partial {
+      background-color: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    .nav-pill.flag {
+      outline: 2px solid #e11d48;
+      outline-offset: 1px;
+    }
+    .auto-textarea {
+      resize: none;
+      overflow: hidden;
+      min-height: 4.25rem;
+    }
+  </style>
 </head>
 <body data-page="expert" class="min-h-screen flex flex-col bg-sky-50 text-sky-950 antialiased">
 
@@ -24,6 +141,7 @@
       </svg>
     </div>
     <h2 class="text-lg font-bold tracking-tight">Đang tải trang Hội đồng chuyên gia...</h2>
+    <p id="loading-fallback-msg" class="hidden mt-3 max-w-md text-center text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
   </div>
 
   <!-- Màn hình đăng nhập (Google) -->
@@ -35,7 +153,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
           </svg>
         </div>
-        <h1 class="text-xl font-bold text-sky-950">Chuyển ngữ - Back Pain Attitudes Questionnaire</h1>
+        <h1 id="login-tool-name" class="text-xl font-bold text-sky-950">Chuyển ngữ - Back Pain Attitudes Questionnaire</h1>
         <p class="text-sm font-semibold text-sky-700">Hội đồng chuyên gia</p>
       </div>
 
@@ -159,7 +277,7 @@
             </svg>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold text-sky-950 tracking-tight">
+            <h1 id="header-tool-name" class="text-base sm:text-lg font-bold text-sky-950 tracking-tight">
               Chuyển ngữ - Back Pain Attitudes Questionnaire
             </h1>
             <span class="px-2 py-0.5 text-[11px] font-bold rounded-lg bg-sky-100 text-sky-800 border border-sky-200">
@@ -194,6 +312,14 @@
 
     <main id="app-content" class="no-print flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
 
+      <!-- Banner báo lỗi kết nối / quyền Firestore (tránh treo màn hình tải) -->
+      <div id="runtime-error-banner" class="hidden p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm text-rose-800 flex flex-wrap items-center justify-between gap-3">
+        <span id="runtime-error-text"></span>
+        <button type="button" onclick="retryLoadData()" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition">
+          Thử lại
+        </button>
+      </div>
+
       <!-- Cảnh báo đợt đánh giá đang khóa -->
       <div id="lock-banner" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
         <strong>Đợt đánh giá hiện đang tạm khóa bởi điều phối viên.</strong> Thầy/Cô vẫn có thể xem lại và xuất Excel kết quả đã chấm.
@@ -215,30 +341,61 @@
         </div>
       </div>
 
-      <!-- Thanh thông tin phiên bản, thang điểm & trạng thái lưu -->
-      <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm">
-          <span id="version-badge" class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-bold border border-sky-200">T-12</span>
-          <span class="font-semibold text-sky-950">Thang điểm:</span>
-          <span><strong class="text-rose-600">1</strong> Không phù hợp</span>
-          <span><strong class="text-amber-600">2</strong> Sửa nhiều</span>
-          <span><strong class="text-sky-600">3</strong> Phù hợp (sửa nhẹ)</span>
-          <span><strong class="text-emerald-600">4</strong> Rất phù hợp</span>
+      <!-- Bảng hướng dẫn thang điểm 1–4 -->
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+        <div class="bg-sky-100/70 px-4 py-2.5 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-sm font-bold text-sky-950">Hướng dẫn đánh giá mức độ phù hợp</h2>
+            <span id="version-badge" class="px-2 py-0.5 text-xs font-bold rounded-lg bg-white text-sky-900 border border-sky-200">T-12</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+            <span id="save-status" class="text-sky-700 font-medium"></span>
+            <span id="progress-summary" class="font-bold text-sky-950 bg-white px-3 py-1 rounded-xl border border-sky-200">0/0 mục hoàn thành</span>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-          <span id="save-status" class="text-sky-700 font-medium"></span>
-          <span id="progress-summary" class="font-bold text-sky-950 bg-sky-50 px-3 py-1 rounded-xl border border-sky-200">0/0 mục</span>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-sky-50 text-sky-950 border-b border-sky-200">
+                <th class="py-2 px-3 text-center font-bold w-16 border-r border-sky-100">Điểm</th>
+                <th class="py-2 px-3 text-left font-bold w-44 border-r border-sky-100">Mức độ</th>
+                <th class="py-2 px-3 text-left font-bold">Ý nghĩa</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-sky-100 text-slate-700">
+              <tr>
+                <td class="py-2 px-3 text-center font-extrabold text-rose-600 border-r border-sky-100">1</td>
+                <td class="py-2 px-3 font-semibold text-rose-700 border-r border-sky-100">Không phù hợp</td>
+                <td class="py-2 px-3">Bản dịch sai nghĩa hoặc làm mất hoàn toàn nội dung của bản gốc; phải dịch lại.</td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3 text-center font-extrabold text-amber-600 border-r border-sky-100">2</td>
+                <td class="py-2 px-3 font-semibold text-amber-700 border-r border-sky-100">Ít phù hợp</td>
+                <td class="py-2 px-3">Truyền tải được một phần ý nghĩa nhưng còn sai lệch/mơ hồ; cần chỉnh sửa đáng kể.</td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3 text-center font-extrabold text-sky-600 border-r border-sky-100">3</td>
+                <td class="py-2 px-3 font-semibold text-sky-700 border-r border-sky-100">Phù hợp</td>
+                <td class="py-2 px-3">Truyền tải đúng ý nghĩa, chỉ cần chỉnh sửa nhỏ về từ ngữ hoặc cách diễn đạt.</td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3 text-center font-extrabold text-emerald-600 border-r border-sky-100">4</td>
+                <td class="py-2 px-3 font-semibold text-emerald-700 border-r border-sky-100">Rất phù hợp</td>
+                <td class="py-2 px-3">Tương đương hoàn toàn với bản gốc về ngữ nghĩa, ngữ dụng và văn hoá; không cần chỉnh sửa.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
+      </section>
 
       <!-- Điều hướng 2 tầng -->
       <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[61px] z-20 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition">Tất cả</button>
-            <button type="button" data-filter="incomplete" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Chưa chấm đủ</button>
-            <button type="button" data-filter="done" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Đã chấm đủ</button>
-            <button type="button" data-filter="low" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Có điểm ≤ 2</button>
+            <button type="button" data-filter="incomplete" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Chưa hoàn thành</button>
+            <button type="button" data-filter="done" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Đã hoàn thành</button>
+            <button type="button" data-filter="revise" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Cần góp ý (1–3)</button>
           </div>
           <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
             Gửi đánh giá cho điều phối viên
@@ -253,16 +410,16 @@
         <p class="text-sm text-slate-600">Điều phối viên cần nhập và lưu danh sách mục đánh giá tại trang điều phối.</p>
       </div>
 
-      <!-- Bảng đánh giá -->
+      <!-- Bảng đánh giá 4 cột: STT, TIẾNG ANH, TIẾNG VIỆT, MỨC ĐỘ PHÙ HỢP -->
       <div id="table-wrapper" class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="beaton-table">
             <thead>
               <tr>
-                <th style="width: 72px;">STT</th>
-                <th style="width: 35%;">TIẾNG ANH / TIẾNG VIỆT</th>
-                <th style="width: 310px;">ĐÁNH GIÁ TƯƠNG ĐƯƠNG (1–4)</th>
-                <th>ĐỀ XUẤT / GHI CHÚ</th>
+                <th style="width: 68px;">STT</th>
+                <th style="width: 28%;">TIẾNG ANH</th>
+                <th style="width: 28%;">TIẾNG VIỆT</th>
+                <th>MỨC ĐỘ PHÙ HỢP</th>
               </tr>
             </thead>
             <tbody id="evaluation-tbody"></tbody>
@@ -284,21 +441,12 @@
 
         <div>
           <label for="edit-profile-name" class="block text-xs font-semibold text-sky-950 mb-1">Họ và tên <span class="text-rose-600">*</span></label>
-          <input
-            id="edit-profile-name"
-            type="text"
-            required
-            autocomplete="name"
-            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
-          />
+          <input id="edit-profile-name" type="text" required autocomplete="name" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
         </div>
 
         <div>
           <label for="edit-profile-degree" class="block text-xs font-semibold text-sky-950 mb-1">Học hàm / Học vị <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
-          <select
-            id="edit-profile-degree"
-            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
-          >
+          <select id="edit-profile-degree" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950">
             <option value="">-- Không chọn --</option>
             <option value="Cử nhân (CN)">Cử nhân (CN)</option>
             <option value="Thạc sĩ (ThS)">Thạc sĩ (ThS)</option>
@@ -310,31 +458,17 @@
 
         <div>
           <label for="edit-profile-specialty" class="block text-xs font-semibold text-sky-950 mb-1">Chuyên ngành <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
-          <input
-            id="edit-profile-specialty"
-            type="text"
-            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
-          />
+          <input id="edit-profile-specialty" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
         </div>
 
         <div>
           <label for="edit-profile-org" class="block text-xs font-semibold text-sky-950 mb-1">Đơn vị công tác <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
-          <input
-            id="edit-profile-org"
-            type="text"
-            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
-          />
+          <input id="edit-profile-org" type="text" class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950" />
         </div>
 
         <div>
           <label for="edit-profile-email" class="block text-xs font-semibold text-sky-950 mb-1">Email Google</label>
-          <input
-            id="edit-profile-email"
-            type="email"
-            readonly
-            disabled
-            class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed select-all"
-          />
+          <input id="edit-profile-email" type="email" readonly disabled class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed select-all" />
         </div>
 
         <div class="pt-3 border-t border-sky-100 flex justify-end gap-2">
@@ -384,6 +518,21 @@
   <!-- Thông báo nổi -->
   <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
+  <!-- Kiểm tra chống treo nếu module không nạp được (ví dụ mở trực tiếp qua file://) -->
+  <script>
+    setTimeout(function () {
+      if (!window.__EXPERT_BOOTED__) {
+        var msg = document.getElementById("loading-fallback-msg");
+        if (msg) {
+          msg.textContent = location.protocol === "file:"
+            ? "Trang đang mở trực tiếp từ tệp máy tính (file://) nên trình duyệt chặn ES Module. Hãy chạy qua máy chủ web (Live Server, Firebase Hosting hoặc Cloudflare Pages)."
+            : "Không thể nạp mã nguồn hoặc tệp firebase-config.js. Hãy tải lại trang (Ctrl+F5) và kiểm tra Console.";
+          msg.classList.remove("hidden");
+        }
+      }
+    }, 6000);
+  </script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
@@ -394,27 +543,113 @@
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import {
-      getFirestore,
+      initializeFirestore,
       doc,
       getDoc,
       setDoc,
       addDoc,
+      onSnapshot,
       collection,
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import {
-      firebaseConfig,
-      CRITERIA,
-      isCoordinatorEmail,
-      normalizeDegreeOption,
-      formatDisplayName,
-      getProfileSpecialty,
-      getProfileOrg,
-      escapeHtml,
-      formatTimeVN,
-      formatDateTimeVN,
-      todayISO
-    } from "./firebase-config.js";
+    import * as fbModule from "./firebase-config.js";
+
+    window.__EXPERT_BOOTED__ = true;
+
+    const firebaseConfig = fbModule.firebaseConfig;
+    const COORDINATOR_EMAILS = fbModule.COORDINATOR_EMAILS || [
+      "hoangtran1483@gmail.com",
+      "nghiencuukhoahoc.ltv@gmail.com"
+    ];
+
+    const DEGREE_OPTIONS = [
+      "",
+      "Cử nhân (CN)",
+      "Thạc sĩ (ThS)",
+      "Tiến sĩ (TS)",
+      "Phó Giáo sư (PGS.TS)",
+      "Giáo sư (GS.TS)"
+    ];
+
+    const SCORE_LEVELS = [
+      { value: 1, label: "Không phù hợp" },
+      { value: 2, label: "Ít phù hợp" },
+      { value: 3, label: "Phù hợp" },
+      { value: 4, label: "Rất phù hợp" }
+    ];
+
+    function isCoordinatorEmail(email) {
+      return Boolean(email && COORDINATOR_EMAILS.includes(String(email).trim().toLowerCase()));
+    }
+
+    function normalizeDegreeOption(raw) {
+      const val = String(raw || "").trim();
+      if (!val) return "";
+      if (DEGREE_OPTIONS.includes(val)) return val;
+      return DEGREE_OPTIONS.find(opt => opt && opt.includes(`(${val})`)) || "";
+    }
+
+    function extractDegreeShort(raw) {
+      const val = String(raw || "").trim();
+      if (!val) return "";
+      const match = val.match(/\(([^)]+)\)/);
+      return match ? match[1].trim() : val;
+    }
+
+    function formatDisplayName(profile) {
+      if (!profile) return "";
+      const full = String(profile.fullName || profile.name || "").trim();
+      const shortDeg = extractDegreeShort(profile.degree || profile.title || "");
+      if (!full) return shortDeg;
+      return shortDeg ? `${shortDeg}. ${full}` : full;
+    }
+
+    function getProfileSpecialty(p) { return String(p?.specialty || "").trim(); }
+    function getProfileOrg(p) { return String(p?.org || p?.workplace || "").trim(); }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    function formatTimeVN(dateObj) {
+      if (!dateObj) return "";
+      const d = dateObj instanceof Date ? dateObj : (dateObj.toDate ? dateObj.toDate() : new Date(dateObj));
+      return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("vi-VN", { hour12: false });
+    }
+
+    function formatDateTimeVN(dateObj) {
+      if (!dateObj) return "";
+      const d = dateObj instanceof Date ? dateObj : (dateObj.toDate ? dateObj.toDate() : new Date(dateObj));
+      return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("vi-VN", { hour12: false });
+    }
+
+    function todayISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function withTimeout(promise, ms = 10000) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), ms))
+      ]);
+    }
+
+    function getScoreValue(ratingsObj, itemId) {
+      const raw = ratingsObj?.[itemId];
+      if (typeof raw === "number" && [1, 2, 3, 4].includes(raw)) return raw;
+      if (typeof raw === "string" && [1, 2, 3, 4].includes(Number(raw))) return Number(raw);
+      return 0;
+    }
+
+    function getLevelLabel(val) {
+      return SCORE_LEVELS.find(s => s.value === Number(val))?.label || "";
+    }
 
     const hasConfig = Boolean(firebaseConfig?.apiKey && firebaseConfig?.projectId);
     if (!hasConfig) {
@@ -423,7 +658,7 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app);
+    const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
@@ -437,10 +672,13 @@
       isOpen: true,
       items: []
     };
+    let lastConfigSignature = "";
+    let unsubConfig = null;
+
     let draftState = {
-      ratings: {},
-      notes: {},
-      itemSavedAt: {},
+      ratings: {},        // { itemId: 1 | 2 | 3 | 4 }
+      notes: {},          // { itemId: "..." }
+      itemSavedAt: {},    // { itemId: "HH:MM:SS" }
       status: "draft",
       lastSubmittedAt: null,
       lastSubmissionId: null
@@ -449,11 +687,20 @@
     let activeFilter = "all";
     let saveTimer = null;
 
-    // UI Helpers
     function showScreen(id) {
       ["loading-screen", "login-screen", "profile-setup-screen", "workspace-wrapper"].forEach(s => {
         document.getElementById(s).classList.toggle("hidden", s !== id);
       });
+    }
+
+    function showRuntimeError(msg) {
+      const banner = document.getElementById("runtime-error-banner");
+      document.getElementById("runtime-error-text").textContent = msg;
+      banner.classList.remove("hidden");
+    }
+
+    function hideRuntimeError() {
+      document.getElementById("runtime-error-banner").classList.add("hidden");
     }
 
     function openModal(id) {
@@ -508,43 +755,43 @@
 
     function autoResizeTextarea(el) {
       el.style.height = "auto";
-      el.style.height = Math.max(72, el.scrollHeight) + "px";
+      el.style.height = Math.max(68, el.scrollHeight) + "px";
+    }
+
+    function applyToolNameToUI(title) {
+      const clean = String(title || "").trim() || "Chuyển ngữ - Back Pain Attitudes Questionnaire";
+      document.title = `Hội đồng chuyên gia | ${clean}`;
+      const h1 = document.getElementById("header-tool-name");
+      const loginH1 = document.getElementById("login-tool-name");
+      if (h1) h1.textContent = clean;
+      if (loginH1) loginH1.textContent = clean;
     }
 
     function isReadOnly() {
       return isLockedBySubmission || configData.isOpen === false;
     }
 
-    function isItemComplete(itemId) {
-      const r = draftState.ratings[itemId] || {};
-      return CRITERIA.every(c => [1, 2, 3, 4].includes(Number(r[c.key])));
-    }
-
-    function isItemPartial(itemId) {
-      const r = draftState.ratings[itemId] || {};
-      const cnt = CRITERIA.filter(c => [1, 2, 3, 4].includes(Number(r[c.key]))).length;
-      return cnt > 0 && cnt < CRITERIA.length;
-    }
-
-    function itemHasLowScore(itemId) {
-      const r = draftState.ratings[itemId] || {};
-      return CRITERIA.some(c => {
-        const v = Number(r[c.key]);
-        return v === 1 || v === 2;
-      });
+    function getItemStatus(itemId) {
+      const score = getScoreValue(draftState.ratings, itemId);
+      if (!score) return "empty";
+      if (score === 4) return "done";
+      const note = String(draftState.notes[itemId] || "").trim();
+      return note.length > 0 ? "done" : "needs_note";
     }
 
     function updateProgressAndNav() {
       const items = configData.items || [];
-      const doneCount = items.filter(it => isItemComplete(it.id)).length;
-      document.getElementById("progress-summary").textContent = `${doneCount}/${items.length} mục đã chấm đủ`;
+      const doneCount = items.filter(it => getItemStatus(it.id) === "done").length;
+      document.getElementById("progress-summary").textContent = `${doneCount}/${items.length} mục hoàn thành`;
 
       const navGrid = document.getElementById("jump-nav-grid");
       navGrid.innerHTML = items.map((it, idx) => {
+        const st = getItemStatus(it.id);
+        const score = getScoreValue(draftState.ratings, it.id);
         const cls = ["nav-pill"];
-        if (isItemComplete(it.id)) cls.push("done");
-        else if (isItemPartial(it.id)) cls.push("partial");
-        if (itemHasLowScore(it.id)) cls.push("flag");
+        if (st === "done") cls.push("done");
+        else if (st === "needs_note") cls.push("partial");
+        if (score >= 1 && score <= 3 && st !== "done") cls.push("flag");
         return `<button type="button" class="${cls.join(" ")}" data-jump="${escapeHtml(it.id)}">${idx + 1}</button>`;
       }).join("");
 
@@ -572,6 +819,7 @@
     }
 
     function renderBanners() {
+      applyToolNameToUI(configData.title);
       document.getElementById("version-badge").textContent = configData.version || "T-12";
       document.getElementById("lock-banner").classList.toggle("hidden", configData.isOpen !== false);
       const subBanner = document.getElementById("submitted-banner");
@@ -587,6 +835,11 @@
     }
 
     function renderTable() {
+      const activeEl = document.activeElement;
+      const activeNoteId = activeEl?.dataset?.noteItem || null;
+      const selStart = activeNoteId ? activeEl.selectionStart : null;
+      const selEnd = activeNoteId ? activeEl.selectionEnd : null;
+
       const items = configData.items || [];
       const emptyBox = document.getElementById("empty-config-box");
       const tableWrap = document.getElementById("table-wrapper");
@@ -603,9 +856,11 @@
 
       const readOnly = isReadOnly();
       const filtered = items.map((it, idx) => ({ it, idx })).filter(({ it }) => {
-        if (activeFilter === "incomplete") return !isItemComplete(it.id);
-        if (activeFilter === "done") return isItemComplete(it.id);
-        if (activeFilter === "low") return itemHasLowScore(it.id);
+        const st = getItemStatus(it.id);
+        const score = getScoreValue(draftState.ratings, it.id);
+        if (activeFilter === "incomplete") return st !== "done";
+        if (activeFilter === "done") return st === "done";
+        if (activeFilter === "revise") return score >= 1 && score <= 3;
         return true;
       });
 
@@ -616,82 +871,90 @@
       }
 
       tbody.innerHTML = filtered.map(({ it, idx }) => {
-        const ratings = draftState.ratings[it.id] || {};
+        const score = getScoreValue(draftState.ratings, it.id);
         const note = draftState.notes[it.id] || "";
         const savedAt = draftState.itemSavedAt[it.id] || "";
-        const done = isItemComplete(it.id);
-        const low = itemHasLowScore(it.id);
+        const st = getItemStatus(it.id);
+        const showNoteBox = score >= 1 && score <= 3;
+        const missingNote = showNoteBox && String(note).trim().length === 0;
 
-        const criteriaHtml = CRITERIA.map(c => {
-          const val = Number(ratings[c.key] || 0);
-          const btns = [1, 2, 3, 4].map(n => {
-            const activeCls = val === n ? ` active-${n}` : "";
-            return `<button type="button" class="score-btn${activeCls}" data-item="${escapeHtml(it.id)}" data-crit="${c.key}" data-val="${n}" ${readOnly ? "disabled" : ""}>${n}</button>`;
-          }).join("");
+        const scoreBtns = SCORE_LEVELS.map(lvl => {
+          const activeCls = score === lvl.value ? ` active-${lvl.value}` : "";
           return `
-            <div class="flex items-center justify-between gap-2 py-1">
-              <span class="text-xs sm:text-sm font-semibold text-sky-950 whitespace-nowrap">${c.label}</span>
-              <div class="inline-flex gap-1">${btns}</div>
-            </div>
+            <button type="button" class="score-choice${activeCls}" data-item="${escapeHtml(it.id)}" data-val="${lvl.value}" ${readOnly ? "disabled" : ""}>
+              <span class="text-sm font-extrabold">${lvl.value}</span>
+              <span class="text-[11px] font-medium text-center">${lvl.label}</span>
+            </button>
           `;
         }).join("");
 
         return `
-          <tr id="item-row-${escapeHtml(it.id)}" class="${done ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors">
+          <tr id="item-row-${escapeHtml(it.id)}" class="${st === "done" ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors">
             <td class="text-center">
               <div class="text-sm font-bold text-sky-950">${idx + 1}</div>
               <div id="stamp-${escapeHtml(it.id)}" class="text-[11px] font-mono text-sky-600 mt-1">${escapeHtml(savedAt)}</div>
             </td>
+            <td class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.en)}</td>
+            <td class="text-sm font-medium text-sky-950 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
             <td>
-              <div class="pb-2 mb-2 border-b border-sky-100">
-                <span class="text-[11px] font-bold uppercase tracking-wide text-sky-600 block mb-0.5">Tiếng Anh</span>
-                <div class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.en)}</div>
-              </div>
-              <div>
-                <span class="text-[11px] font-bold uppercase tracking-wide text-sky-600 block mb-0.5">Tiếng Việt</span>
-                <div class="text-sm font-semibold text-sky-950 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
-              </div>
-            </td>
-            <td>${criteriaHtml}</td>
-            <td>
-              <textarea
-                class="auto-textarea note-input w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white disabled:bg-slate-50 disabled:text-slate-600 text-sky-950"
-                data-note-item="${escapeHtml(it.id)}"
-                ${readOnly ? "disabled" : ""}
-              >${escapeHtml(note)}</textarea>
-              <div id="low-warn-${escapeHtml(it.id)}" class="${low ? "" : "hidden "}text-xs text-rose-600 font-medium mt-1">
-                Có tiêu chí ≤ 2 điểm — nên ghi rõ đề xuất chỉnh sửa
+              <div class="grid grid-cols-4 gap-1.5">${scoreBtns}</div>
+              <div id="note-box-${escapeHtml(it.id)}" class="${showNoteBox ? "" : "hidden "}mt-2.5 space-y-1">
+                <label class="block text-xs font-semibold text-sky-950">
+                  Góp ý chỉnh sửa <span class="text-rose-600">*</span>
+                </label>
+                <textarea
+                  class="auto-textarea note-input w-full px-3 py-2 text-sm rounded-xl border ${missingNote ? "border-rose-300 bg-rose-50/30" : "border-sky-200 bg-white"} focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none disabled:bg-slate-50 disabled:text-slate-600 text-sky-950"
+                  data-note-item="${escapeHtml(it.id)}"
+                  ${readOnly ? "disabled" : ""}
+                >${escapeHtml(note)}</textarea>
+                <div id="note-req-${escapeHtml(it.id)}" class="${missingNote ? "" : "hidden "}text-xs text-rose-600 font-medium">
+                  Vui lòng nhập góp ý chỉnh sửa khi chọn mức 1–3.
+                </div>
               </div>
             </td>
           </tr>
         `;
       }).join("");
 
-      tbody.querySelectorAll(".score-btn").forEach(btn => {
+      tbody.querySelectorAll(".score-choice").forEach(btn => {
         btn.addEventListener("click", () => {
           if (isReadOnly()) return;
           const itemId = btn.dataset.item;
-          const crit = btn.dataset.crit;
           const val = Number(btn.dataset.val);
-          if (!draftState.ratings[itemId]) draftState.ratings[itemId] = {};
-          draftState.ratings[itemId][crit] = val;
+          draftState.ratings[itemId] = val;
           const stamp = formatTimeVN(new Date());
           draftState.itemSavedAt[itemId] = stamp;
 
-          btn.parentElement.querySelectorAll(".score-btn").forEach(sb => {
-            sb.className = "score-btn";
+          btn.parentElement.querySelectorAll(".score-choice").forEach(sb => {
+            sb.className = "score-choice";
           });
           btn.classList.add(`active-${val}`);
 
+          const noteBox = document.getElementById(`note-box-${itemId}`);
+          const noteReq = document.getElementById(`note-req-${itemId}`);
+          const ta = noteBox?.querySelector("textarea");
+          if (val <= 3) {
+            noteBox.classList.remove("hidden");
+            const emptyNote = String(draftState.notes[itemId] || "").trim().length === 0;
+            noteReq.classList.toggle("hidden", !emptyNote);
+            if (ta) {
+              ta.classList.toggle("border-rose-300", emptyNote);
+              ta.classList.toggle("bg-rose-50/30", emptyNote);
+              ta.classList.toggle("border-sky-200", !emptyNote);
+              ta.classList.toggle("bg-white", !emptyNote);
+              autoResizeTextarea(ta);
+              if (emptyNote) ta.focus();
+            }
+          } else {
+            noteBox.classList.add("hidden");
+          }
+
           const row = document.getElementById(`item-row-${itemId}`);
           if (row) {
-            row.className = `${isItemComplete(itemId) ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors`;
+            row.className = `${getItemStatus(itemId) === "done" ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors`;
           }
           const stampEl = document.getElementById(`stamp-${itemId}`);
           if (stampEl) stampEl.textContent = stamp;
-
-          const warnEl = document.getElementById(`low-warn-${itemId}`);
-          if (warnEl) warnEl.classList.toggle("hidden", !itemHasLowScore(itemId));
 
           updateProgressAndNav();
           scheduleDraftSave();
@@ -706,11 +969,35 @@
           draftState.notes[itemId] = ta.value;
           const stamp = formatTimeVN(new Date());
           draftState.itemSavedAt[itemId] = stamp;
+
+          const emptyNote = ta.value.trim().length === 0;
+          ta.classList.toggle("border-rose-300", emptyNote);
+          ta.classList.toggle("bg-rose-50/30", emptyNote);
+          ta.classList.toggle("border-sky-200", !emptyNote);
+          ta.classList.toggle("bg-white", !emptyNote);
+
+          const noteReq = document.getElementById(`note-req-${itemId}`);
+          if (noteReq) noteReq.classList.toggle("hidden", !emptyNote);
+
+          const row = document.getElementById(`item-row-${itemId}`);
+          if (row) {
+            row.className = `${getItemStatus(itemId) === "done" ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors`;
+          }
           const stampEl = document.getElementById(`stamp-${itemId}`);
           if (stampEl) stampEl.textContent = stamp;
+
+          updateProgressAndNav();
           scheduleDraftSave();
         });
       });
+
+      if (activeNoteId) {
+        const restored = tbody.querySelector(`textarea[data-note-item="${CSS.escape(activeNoteId)}"]`);
+        if (restored && !restored.closest(".hidden")) {
+          restored.focus();
+          if (selStart !== null && selEnd !== null) restored.setSelectionRange(selStart, selEnd);
+        }
+      }
 
       updateProgressAndNav();
     }
@@ -720,6 +1007,22 @@
       document.getElementById("save-status").textContent = "Đang lưu...";
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => persistDraftNow(), 600);
+    }
+
+    function buildProfileSnapshot() {
+      const p = userProfile || {};
+      const fullName = String(p.fullName || p.name || "").trim();
+      const degree = String(p.degree || p.title || "").trim();
+      const specialty = getProfileSpecialty(p);
+      const org = getProfileOrg(p);
+      return {
+        fullName,
+        degree,
+        specialty,
+        org,
+        workplace: org,
+        displayName: formatDisplayName({ fullName, degree })
+      };
     }
 
     async function persistDraftNow() {
@@ -744,55 +1047,85 @@
       }
     }
 
-    function buildProfileSnapshot() {
-      const p = userProfile || {};
-      const fullName = String(p.fullName || p.name || "").trim();
-      const degree = String(p.degree || p.title || "").trim();
-      const specialty = getProfileSpecialty(p);
-      const org = getProfileOrg(p);
-      return {
-        fullName,
-        degree,
-        specialty,
-        org,
-        workplace: org,
-        displayName: formatDisplayName({ fullName, degree })
-      };
+    function subscribeRealtimeConfig() {
+      if (unsubConfig) {
+        unsubConfig();
+        unsubConfig = null;
+      }
+      let initialLoaded = false;
+      unsubConfig = onSnapshot(
+        doc(db, "beaton_meta", "expert_config"),
+        (snap) => {
+          hideRuntimeError();
+          const incoming = snap.exists()
+            ? {
+                title: "Chuyển ngữ - Back Pain Attitudes Questionnaire",
+                version: "T-12",
+                configVersion: 1,
+                isOpen: true,
+                items: [],
+                ...snap.data()
+              }
+            : {
+                title: "Chuyển ngữ - Back Pain Attitudes Questionnaire",
+                version: "T-12",
+                configVersion: 1,
+                isOpen: true,
+                items: []
+              };
+          if (!Array.isArray(incoming.items)) incoming.items = [];
+
+          const sig = JSON.stringify({
+            title: incoming.title,
+            version: incoming.version,
+            isOpen: incoming.isOpen,
+            items: incoming.items
+          });
+          if (sig === lastConfigSignature && initialLoaded) return;
+
+          configData = incoming;
+          lastConfigSignature = sig;
+          renderBanners();
+          renderTable();
+
+          if (initialLoaded) {
+            showToast("Bộ công cụ vừa được điều phối viên cập nhật.", "info");
+          }
+          initialLoaded = true;
+        },
+        (err) => {
+          console.error("Config snapshot error:", err);
+          showRuntimeError("Không thể đồng bộ bộ mục từ Firestore (kiểm tra kết nối mạng hoặc firestore.rules).");
+        }
+      );
     }
 
-    async function loadConfigAndDraft() {
-      const [cfgSnap, draftSnap] = await Promise.all([
-        getDoc(doc(db, "beaton_meta", "expert_config")),
-        getDoc(doc(db, "beaton_expert_drafts", currentUser.uid))
-      ]);
-
-      if (cfgSnap.exists()) {
-        configData = { ...configData, ...cfgSnap.data() };
-        if (!Array.isArray(configData.items)) configData.items = [];
-      } else {
-        configData.items = [];
+    async function loadUserDraft() {
+      try {
+        const draftSnap = await withTimeout(getDoc(doc(db, "beaton_expert_drafts", currentUser.uid)), 10000);
+        if (draftSnap.exists()) {
+          const d = draftSnap.data();
+          draftState = {
+            ratings: d.ratings || {},
+            notes: d.notes || {},
+            itemSavedAt: d.itemSavedAt || {},
+            status: d.status || "draft",
+            lastSubmittedAt: d.lastSubmittedAt || null,
+            lastSubmissionId: d.lastSubmissionId || null
+          };
+          isLockedBySubmission = d.status === "submitted";
+          document.getElementById("save-status").textContent = d.updatedAt
+            ? `Lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`
+            : "";
+        } else {
+          draftState = { ratings: {}, notes: {}, itemSavedAt: {}, status: "draft", lastSubmittedAt: null, lastSubmissionId: null };
+          isLockedBySubmission = false;
+          document.getElementById("save-status").textContent = "";
+        }
+      } catch (err) {
+        console.error("Draft load error:", err);
+        showRuntimeError("Không thể tải bản nháp đã lưu. Nhấn Thử lại để đồng bộ.");
       }
-
-      if (draftSnap.exists()) {
-        const d = draftSnap.data();
-        draftState = {
-          ratings: d.ratings || {},
-          notes: d.notes || {},
-          itemSavedAt: d.itemSavedAt || {},
-          status: d.status || "draft",
-          lastSubmittedAt: d.lastSubmittedAt || null,
-          lastSubmissionId: d.lastSubmissionId || null
-        };
-        isLockedBySubmission = d.status === "submitted";
-        document.getElementById("save-status").textContent = d.updatedAt
-          ? `Lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`
-          : "";
-      } else {
-        draftState = { ratings: {}, notes: {}, itemSavedAt: {}, status: "draft", lastSubmittedAt: null, lastSubmissionId: null };
-        isLockedBySubmission = false;
-        document.getElementById("save-status").textContent = "";
-      }
-
       renderBanners();
       renderTable();
     }
@@ -814,7 +1147,13 @@
       document.getElementById("user-display-name").textContent = payload.displayName || currentUser.email;
     }
 
-    // Global handlers matching forward.html
+    window.retryLoadData = async () => {
+      hideRuntimeError();
+      if (!currentUser) return;
+      await loadUserDraft();
+      subscribeRealtimeConfig();
+    };
+
     window.handleGoogleLogin = async () => {
       const errBox = document.getElementById("login-error");
       const btn = document.getElementById("google-login-btn");
@@ -838,6 +1177,8 @@
 
     window.handleLogout = async () => {
       clearTimeout(saveTimer);
+      if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+      lastConfigSignature = "";
       await signOut(auth);
     };
 
@@ -862,11 +1203,12 @@
         });
         document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(currentUser.email));
         showScreen("workspace-wrapper");
-        await loadConfigAndDraft();
+        await loadUserDraft();
+        subscribeRealtimeConfig();
         showToast("Đã lưu thông tin chuyên gia.", "success");
       } catch (err) {
         console.error(err);
-        errBox.textContent = "Không thể lưu thông tin. Vui lòng thử lại.";
+        errBox.textContent = "Không thể lưu thông tin. Kiểm tra kết nối hoặc quyền Firestore.";
         errBox.classList.remove("hidden");
       } finally {
         btn.disabled = false;
@@ -950,36 +1292,28 @@
       const items = configData.items || [];
       document.getElementById("submitted-preview-modal-title").textContent =
         `Bản đánh giá đã gửi — ${formatDisplayName(userProfile) || currentUser?.email || ""}`;
-      const body = document.getElementById("submitted-preview-modal-body");
-      body.innerHTML = `
+      document.getElementById("submitted-preview-modal-body").innerHTML = `
         <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
-          <table class="beaton-table" style="min-width: 780px;">
+          <table class="beaton-table" style="min-width: 760px;">
             <thead>
               <tr>
                 <th style="width: 56px;">STT</th>
-                <th>TIẾNG ANH / TIẾNG VIỆT</th>
-                <th>NN</th>
-                <th>TN</th>
-                <th>TrN</th>
-                <th>KN</th>
-                <th>Ghi chú</th>
+                <th>TIẾNG ANH</th>
+                <th>TIẾNG VIỆT</th>
+                <th style="width: 150px;">MỨC ĐỘ PHÙ HỢP</th>
+                <th>GÓP Ý CHỈNH SỬA</th>
               </tr>
             </thead>
             <tbody>
               ${items.map((it, i) => {
-                const r = draftState.ratings[it.id] || {};
-                const note = draftState.notes[it.id] || "";
+                const score = getScoreValue(draftState.ratings, it.id);
+                const note = score <= 3 ? (draftState.notes[it.id] || "") : "";
                 return `
                   <tr>
                     <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-                    <td class="text-sm">
-                      <div class="text-slate-600 mb-1 whitespace-pre-wrap">${escapeHtml(it.en)}</div>
-                      <div class="font-semibold text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
-                    </td>
-                    <td class="text-center text-sm font-bold">${r.semantic || "—"}</td>
-                    <td class="text-center text-sm font-bold">${r.idiomatic || "—"}</td>
-                    <td class="text-center text-sm font-bold">${r.experiential || "—"}</td>
-                    <td class="text-center text-sm font-bold">${r.conceptual || "—"}</td>
+                    <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(it.en)}</td>
+                    <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
+                    <td class="text-center text-sm font-bold text-sky-950">${score ? `${score} - ${getLevelLabel(score)}` : "—"}</td>
                     <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
                   </tr>
                 `;
@@ -1003,23 +1337,35 @@
     window.handleSubmitClick = () => {
       const items = configData.items || [];
       if (!items.length) return;
-      const missingIndices = items
-        .map((it, idx) => (isItemComplete(it.id) ? null : idx + 1))
-        .filter(n => n !== null);
 
-      if (missingIndices.length > 0) {
-        showToast(`Chưa chấm đủ ở ${missingIndices.length} mục: ${missingIndices.join(", ")}`, "error");
+      const missingScore = [];
+      const missingNote = [];
+      items.forEach((it, idx) => {
+        const st = getItemStatus(it.id);
+        if (st === "empty") missingScore.push(idx + 1);
+        else if (st === "needs_note") missingNote.push(idx + 1);
+      });
+
+      if (missingScore.length > 0 || missingNote.length > 0) {
+        const parts = [];
+        if (missingScore.length) parts.push(`Chưa chấm điểm ở mục: ${missingScore.join(", ")}`);
+        if (missingNote.length) parts.push(`Chưa nhập góp ý chỉnh sửa (mức 1–3) ở mục: ${missingNote.join(", ")}`);
+        showToast(parts.join(" | "), "error");
         setFilter("incomplete");
-        const firstMissing = items[missingIndices[0] - 1];
-        const row = document.getElementById(`item-row-${firstMissing.id}`);
+        const firstIdx = Math.min(...missingScore, ...missingNote) - 1;
+        const row = document.getElementById(`item-row-${items[firstIdx].id}`);
         if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 
-      const lowCount = items.filter(it => itemHasLowScore(it.id)).length;
+      const reviseCount = items.filter(it => {
+        const s = getScoreValue(draftState.ratings, it.id);
+        return s >= 1 && s <= 3;
+      }).length;
+
       showConfirm({
         title: "Xác nhận gửi đánh giá",
-        message: `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục${lowCount ? ` (có ${lowCount} mục chứa tiêu chí ≤ 2 điểm)` : ""}.\nSau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`,
+        message: `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục${reviseCount ? ` (trong đó ${reviseCount} mục có góp ý chỉnh sửa)` : ""}.\nSau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`,
         okText: "Xác nhận gửi",
         onConfirm: async () => {
           clearTimeout(saveTimer);
@@ -1031,6 +1377,14 @@
             vi: it.vi
           }));
 
+          const cleanRatings = {};
+          const cleanNotes = {};
+          items.forEach(it => {
+            const s = getScoreValue(draftState.ratings, it.id);
+            cleanRatings[it.id] = s;
+            cleanNotes[it.id] = s <= 3 ? String(draftState.notes[it.id] || "").trim() : "";
+          });
+
           const submissionPayload = {
             uid: currentUser.uid,
             email: currentUser.email,
@@ -1040,8 +1394,8 @@
             configVersion: configData.configVersion || 1,
             itemCount: itemsSnapshot.length,
             itemsSnapshot,
-            ratings: draftState.ratings,
-            notes: draftState.notes,
+            ratings: cleanRatings,
+            notes: cleanNotes,
             submittedAt: serverTimestamp()
           };
 
@@ -1051,8 +1405,8 @@
             email: currentUser.email,
             profile: profileSnap,
             configVersion: configData.configVersion || 1,
-            ratings: draftState.ratings,
-            notes: draftState.notes,
+            ratings: cleanRatings,
+            notes: cleanNotes,
             itemSavedAt: draftState.itemSavedAt,
             status: "submitted",
             lastSubmissionId: docRef.id,
@@ -1060,6 +1414,8 @@
             updatedAt: serverTimestamp()
           }, { merge: true });
 
+          draftState.ratings = cleanRatings;
+          draftState.notes = cleanNotes;
           draftState.status = "submitted";
           draftState.lastSubmissionId = docRef.id;
           draftState.lastSubmittedAt = new Date();
@@ -1080,23 +1436,18 @@
         return;
       }
       const rows = items.map((it, idx) => {
-        const r = draftState.ratings[it.id] || {};
+        const score = getScoreValue(draftState.ratings, it.id);
         return {
           "STT": idx + 1,
           "TIẾNG ANH": it.en,
           "TIẾNG VIỆT": it.vi,
-          "NGỮ NGHĨA (1-4)": r.semantic || "",
-          "THÀNH NGỮ (1-4)": r.idiomatic || "",
-          "TRẢI NGHIỆM (1-4)": r.experiential || "",
-          "KHÁI NIỆM (1-4)": r.conceptual || "",
-          "ĐỀ XUẤT / GHI CHÚ": draftState.notes[it.id] || ""
+          "ĐIỂM (1-4)": score || "",
+          "MỨC ĐỘ PHÙ HỢP": score ? getLevelLabel(score) : "",
+          "GÓP Ý CHỈNH SỬA": score <= 3 ? (draftState.notes[it.id] || "") : ""
         };
       });
       const ws = XLSX.utils.json_to_sheet(rows);
-      ws["!cols"] = [
-        { wch: 6 }, { wch: 42 }, { wch: 42 },
-        { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 36 }
-      ];
+      ws["!cols"] = [{ wch: 6 }, { wch: 42 }, { wch: 42 }, { wch: 12 }, { wch: 18 }, { wch: 40 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "DanhGia");
       const safeName = (formatDisplayName(userProfile) || currentUser?.email || "ChuyenGia")
@@ -1110,15 +1461,27 @@
       btn.addEventListener("click", () => setFilter(btn.dataset.filter));
     });
 
+    // Guard tránh treo nếu Auth không phản hồi
+    let authResolved = false;
+    setTimeout(() => {
+      if (!authResolved) {
+        showScreen("login-screen");
+      }
+    }, 5000);
+
     onAuthStateChanged(auth, async (user) => {
+      authResolved = true;
       currentUser = user;
+      if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+      lastConfigSignature = "";
+
       if (!user) {
         showScreen("login-screen");
         return;
       }
-      showScreen("loading-screen");
+
       try {
-        const snap = await getDoc(doc(db, "beaton_users", user.uid));
+        const snap = await withTimeout(getDoc(doc(db, "beaton_users", user.uid)), 10000);
         userProfile = snap.exists() ? snap.data() : null;
         const fullName = String(userProfile?.fullName || userProfile?.name || "").trim();
 
@@ -1135,11 +1498,18 @@
         document.getElementById("user-display-name").textContent = formatDisplayName(userProfile) || user.email;
         document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
         showScreen("workspace-wrapper");
-        await loadConfigAndDraft();
+        await loadUserDraft();
+        subscribeRealtimeConfig();
       } catch (err) {
-        console.error(err);
-        showToast("Không thể tải dữ liệu tài khoản.", "error");
-        showScreen("login-screen");
+        console.error("Auth init error:", err);
+        document.getElementById("user-display-name").textContent = user.displayName || user.email;
+        document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
+        showScreen("workspace-wrapper");
+        showRuntimeError(
+          err.message === "TIMEOUT"
+            ? "Kết nối tới Firestore quá thời gian chờ. Vui lòng kiểm tra mạng hoặc nhấn Thử lại."
+            : "Không thể đọc dữ liệu Firestore (kiểm tra đã tạo Firestore Database và Publish firestore.rules chưa)."
+        );
       }
     });
   </script>
