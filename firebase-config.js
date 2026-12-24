@@ -13,13 +13,13 @@ export const COORDINATOR_EMAILS = [
   "nghiencuukhoahoc.ltv@gmail.com"
 ];
 
-export const TITLE_OPTIONS = [
+export const DEGREE_OPTIONS = [
   "",
-  "CN",
-  "ThS",
-  "TS",
-  "PGS.TS",
-  "GS.TS"
+  "Cử nhân (CN)",
+  "Thạc sĩ (ThS)",
+  "Tiến sĩ (TS)",
+  "Phó Giáo sư (PGS.TS)",
+  "Giáo sư (GS.TS)"
 ];
 
 export const CRITERIA = [
@@ -29,23 +29,40 @@ export const CRITERIA = [
   { key: "conceptual", label: "Khái niệm" }
 ];
 
-export const SCALE_LABELS = {
-  1: "1 - Không phù hợp",
-  2: "2 - Cần chỉnh sửa nhiều",
-  3: "3 - Phù hợp (chỉnh nhẹ)",
-  4: "4 - Rất phù hợp"
-};
-
 export function isCoordinatorEmail(email) {
   if (!email) return false;
   return COORDINATOR_EMAILS.includes(String(email).trim().toLowerCase());
 }
 
+export function normalizeDegreeOption(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  if (DEGREE_OPTIONS.includes(val)) return val;
+  const found = DEGREE_OPTIONS.find(opt => opt && opt.includes(`(${val})`));
+  return found || "";
+}
+
+export function extractDegreeShort(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  const match = val.match(/\(([^)]+)\)/);
+  return match ? match[1].trim() : val;
+}
+
 export function formatDisplayName(profile) {
   if (!profile) return "";
-  const full = String(profile.fullName || "").trim();
-  const title = String(profile.title || "").trim();
-  return title ? `${title}. ${full}` : full;
+  const full = String(profile.fullName || profile.name || "").trim();
+  const shortDeg = extractDegreeShort(profile.degree || profile.title || "");
+  if (!full) return shortDeg;
+  return shortDeg ? `${shortDeg}. ${full}` : full;
+}
+
+export function getProfileSpecialty(profile) {
+  return String(profile?.specialty || "").trim();
+}
+
+export function getProfileOrg(profile) {
+  return String(profile?.org || profile?.workplace || "").trim();
 }
 
 export function escapeHtml(str) {
