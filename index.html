@@ -125,7 +125,6 @@
 
   <!-- Không gian làm việc -->
   <div id="workspace-wrapper" class="hidden flex-1 flex flex-col">
-    <!-- Header gọn đúng chuẩn Web Dịch Thích Nghi Beaton -->
     <header class="no-print bg-white border-b border-sky-200 sticky top-0 z-30 shadow-sm">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
@@ -140,8 +139,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <div class="flex items-center gap-2 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
-            <div id="user-display-name" class="text-xs font-bold text-sky-950 leading-tight">—</div>
+          <div class="flex items-center gap-2.5 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
+            <div class="leading-tight">
+              <div id="user-display-name" class="text-xs font-bold text-sky-950">—</div>
+              <div id="user-display-email" class="text-[11px] font-mono text-sky-700"></div>
+            </div>
             <button type="button" onclick="openProfileEditModal()" class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
               Sửa thông tin
             </button>
@@ -168,18 +170,18 @@
         <strong>Đợt đánh giá hiện đang tạm khóa bởi điều phối viên.</strong> Thầy/Cô vẫn có thể xem lại và xuất Excel kết quả đã chấm.
       </div>
 
-      <!-- Thông báo đã nộp bài -->
+      <!-- Thông báo đã gửi bản đánh giá -->
       <div id="submitted-banner" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span class="font-bold">Đã gửi đánh giá cho điều phối viên</span>
+          <span class="font-bold">Đã gửi bản đánh giá cho điều phối viên</span>
           <span id="submitted-at-text" class="ml-1.5 text-emerald-800"></span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="openSubmittedPreviewModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
-            Xem bản đã gửi
+            Xem bản đánh giá đã gửi
           </button>
           <button id="unlock-revise-btn" type="button" onclick="handleUnlockRevise()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition">
-            Chỉnh sửa &amp; Gửi bản mới
+            Chỉnh sửa &amp; Gửi bản đánh giá mới
           </button>
         </div>
       </div>
@@ -187,10 +189,7 @@
       <!-- Bảng hướng dẫn thang điểm 1–4 -->
       <section class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
         <div class="bg-sky-100/70 px-4 py-2.5 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-sm font-bold text-sky-950">Hướng dẫn đánh giá mức độ phù hợp</h2>
-            <span id="version-badge" class="px-2 py-0.5 text-xs font-bold rounded-lg bg-white text-sky-900 border border-sky-200">T-12</span>
-          </div>
+          <h2 class="text-sm font-bold text-sky-950">Hướng dẫn đánh giá mức độ phù hợp</h2>
           <div class="flex flex-wrap items-center gap-2">
             <a id="link-coordinator" href="./coordinator.html" class="hidden px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
               Trang điều phối
@@ -239,7 +238,7 @@
       </section>
 
       <!-- Điều hướng 2 tầng & trạng thái lưu -->
-      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[60px] z-20 space-y-3">
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[64px] z-20 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition">Tất cả</button>
@@ -251,7 +250,7 @@
             <span id="save-status" class="text-xs text-sky-700 font-medium"></span>
             <span id="progress-summary" class="text-xs font-bold text-sky-950 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200">0/0 mục hoàn thành</span>
             <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
-              Gửi đánh giá cho điều phối viên
+              Gửi bản đánh giá cho điều phối viên
             </button>
           </div>
         </div>
