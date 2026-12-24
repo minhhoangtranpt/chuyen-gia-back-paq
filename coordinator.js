@@ -11,15 +11,14 @@ import {
   getFirestore,
   doc,
   getDoc,
-  getDocs,
   setDoc,
+  onSnapshot,
   collection,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 window.__COORD_BOOTED__ = true;
 
-// Cấu hình Firebase dự án danh-gia-chuyen-gia
 const firebaseConfig = {
   apiKey: "AIzaSyDhlUU3XIV2I2diaaQQ4NQ4MihOAv_Dzek",
   authDomain: "danh-gia-chuyen-gia.firebaseapp.com",
@@ -138,7 +137,6 @@ let currentUser = null;
 let userProfile = null;
 let configData = {
   title: DEFAULT_TOOL_NAME,
-  version: "T-12",
   configVersion: 1,
   isOpen: true,
   items: []
@@ -147,11 +145,24 @@ let editableItems = [];
 let usersMap = new Map();
 let draftsList = [];
 let historyList = [];
+let activeUnsubs = [];
+
+function clearSubscriptions() {
+  activeUnsubs.forEach(fn => {
+    try { fn(); } catch {}
+  });
+  activeUnsubs = [];
+}
 
 function showScreen(id) {
   ["loading-screen", "login-screen", "denied-screen", "profile-setup-screen", "workspace-wrapper"].forEach(s => {
     document.getElementById(s)?.classList.toggle("hidden", s !== id);
   });
+}
+
+function updateUserHeader(displayName, email) {
+  document.getElementById("user-display-name").textContent = displayName || email || "—";
+  document.getElementById("user-display-email").textContent = email || "";
 }
 
 function openModal(id) {
@@ -187,6 +198,30 @@ function showToast(message, type = "info") {
   }, 3300);
 }
 
+function showConfirm({ title, message, okText = "Đồng ý", danger = false, onConfirm }) {
+  document.getElementById("confirm-title").textContent = title;
+  document.getElementById("confirm-message").textContent = message;
+  const okBtn = document.getElementById("confirm-ok-btn");
+  okBtn.textContent = okText;
+  okBtn.disabled = false;
+  okBtn.className = danger
+    ? "px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white transition"
+    : "px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white transition";
+  okBtn.onclick = async () => {
+    okBtn.disabled = true;
+    try {
+      await onConfirm();
+      closeModal("confirm-modal");
+    } catch (err) {
+      console.error(err);
+      showToast("Thao tác thất bại. Vui lòng thử lại.", "error");
+    } finally {
+      okBtn.disabled = false;
+    }
+  };
+  openModal("confirm-modal");
+}
+
 function applyToolNameToUI(title) {
   const clean = String(title || "").trim() || DEFAULT_TOOL_NAME;
   document.title = `Điều phối hội đồng | ${clean}`;
@@ -218,7 +253,6 @@ function getLatestSubmissionsByExpert() {
 }
 
 function computeStatsForItems(items, submissions) {
-  const threshold = Number(document.getElementById("cvi-threshold-select").value || 0.78);
   return items.map((it, idx) => {
     const scores = [];
     for (const sub of submissions) {
@@ -236,9 +270,8 @@ function computeStatsForItems(items, submissions) {
       sd = 0;
     }
     const icvi = n > 0 ? agree / n : null;
-    const pass = icvi !== null && icvi >= threshold;
     const ua = n > 0 && agree === n;
-    return { item: it, stt: idx + 1, n, agree, mean, sd, icvi, pass, ua };
+    return { item: it, stt: idx + 1, n, agree, mean, sd, icvi, ua };
   });
 }
 
@@ -246,9 +279,9 @@ function renderOverview() {
   const items = configData.items || [];
   const latestSubs = getLatestSubmissionsByExpert();
   const draftOnlyCount = draftsList.filter(d => d.status !== "submitted" && !latestSubs.some(s => s.uid === d.uid)).length;
-  const threshold = Number(document.getElementById("cvi-threshold-select").value || 0.78);
 
   document.getElementById("kpi-experts").textContent = `${latestSubs.length} / ${draftOnlyCount}`;
+  document.getElementById("kpi-item-count").textContent = String(items.length);
 
   const rows = computeStatsForItems(items, latestSubs);
   const validMeans = rows.map(r => r.mean).filter(v => v !== null);
@@ -256,14 +289,10 @@ function renderOverview() {
   const overallMean = validMeans.length ? (validMeans.reduce((a, b) => a + b, 0) / validMeans.length) : null;
   const scviAve = validICVI.length ? (validICVI.reduce((a, b) => a + b, 0) / validICVI.length) : null;
   const scviUA = items.length && validICVI.length ? (rows.filter(r => r.ua).length / items.length) : null;
-  const passCount = rows.filter(r => r.pass).length;
 
   document.getElementById("kpi-mean").textContent = overallMean !== null ? overallMean.toFixed(2) : "—";
   document.getElementById("kpi-scvi").textContent = scviAve !== null
     ? `${scviAve.toFixed(2)} / ${scviUA.toFixed(2)}`
-    : "—";
-  document.getElementById("kpi-pass-count").textContent = validICVI.length && items.length
-    ? `${passCount}/${items.length}`
     : "—";
 
   document.getElementById("scvi-breakdown").innerHTML = `
@@ -275,37 +304,27 @@ function renderOverview() {
 
   const tbody = document.getElementById("cvi-tbody");
   if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-sm text-slate-500">Chưa có bộ mục. Chuyển sang tab "Chỉnh sửa bộ công cụ &amp; mục" để thêm hoặc nhập Excel.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-sm text-slate-500">Chưa có bộ mục. Chuyển sang tab "Chỉnh sửa bộ công cụ &amp; mục" để thêm mục.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = rows.map(r => {
-    const icviCls = r.icvi === null ? "text-slate-400" : (r.icvi >= threshold ? "text-emerald-700" : "text-rose-600");
-    const verdict = r.icvi === null
-      ? `<span class="text-slate-400 text-sm">—</span>`
-      : r.pass
-        ? `<span class="px-2 py-0.5 text-xs font-bold rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">Đạt</span>`
-        : `<span class="px-2 py-0.5 text-xs font-bold rounded-lg bg-rose-100 text-rose-700 border border-rose-200">Cần rà soát</span>`;
-
-    return `
-      <tr class="hover:bg-sky-50/40 transition-colors">
-        <td class="text-center text-sm font-bold text-sky-950">${r.stt}</td>
-        <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(r.item.en)}</td>
-        <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(r.item.vi)}</td>
-        <td class="text-center text-sm font-medium text-slate-700">${r.n}</td>
-        <td class="text-center">
-          <div class="text-sm font-bold text-sky-950">${r.mean !== null ? r.mean.toFixed(2) : "—"}</div>
-          ${r.sd !== null ? `<div class="text-[11px] text-slate-500">± ${r.sd.toFixed(2)}</div>` : ""}
-        </td>
-        <td class="text-center text-sm font-medium text-slate-700">${r.n > 0 ? `${r.agree}/${r.n}` : "—"}</td>
-        <td class="text-center text-sm font-bold ${icviCls}">${r.icvi !== null ? r.icvi.toFixed(2) : "—"}</td>
-        <td class="text-center">${verdict}</td>
-        <td class="text-center">
-          <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 btn-item-detail" data-item-id="${escapeHtml(r.item.id)}">Xem</button>
-        </td>
-      </tr>
-    `;
-  }).join("");
+  tbody.innerHTML = rows.map(r => `
+    <tr class="hover:bg-sky-50/40 transition-colors">
+      <td class="text-center text-sm font-bold text-sky-950">${r.stt}</td>
+      <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(r.item.en)}</td>
+      <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(r.item.vi)}</td>
+      <td class="text-center text-sm font-medium text-slate-700">${r.n}</td>
+      <td class="text-center">
+        <div class="text-sm font-bold text-sky-950">${r.mean !== null ? r.mean.toFixed(2) : "—"}</div>
+        ${r.sd !== null ? `<div class="text-[11px] text-slate-500">± ${r.sd.toFixed(2)}</div>` : ""}
+      </td>
+      <td class="text-center text-sm font-medium text-slate-700">${r.n > 0 ? `${r.agree}/${r.n}` : "—"}</td>
+      <td class="text-center text-sm font-bold text-sky-950">${r.icvi !== null ? r.icvi.toFixed(2) : "—"}</td>
+      <td class="text-center">
+        <button type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 btn-item-detail" data-item-id="${escapeHtml(r.item.id)}">Xem</button>
+      </td>
+    </tr>
+  `).join("");
 
   tbody.querySelectorAll(".btn-item-detail").forEach(btn => {
     btn.addEventListener("click", () => openItemDetailModal(btn.dataset.itemId));
@@ -322,15 +341,18 @@ function openItemDetailModal(itemId) {
   const rowsHtml = latestSubs.map(sub => {
     const val = getScoreValue(sub.ratings, itemId);
     const note = val <= 3 ? (sub.notes?.[itemId] || "") : "";
-    const name = sub.profile?.displayName || formatDisplayName(sub.profile) || sub.email;
+    const name = sub.profile?.displayName || formatDisplayName(sub.profile) || "—";
+    const email = sub.email || "";
     const spec = getProfileSpecialty(sub.profile);
     const org = getProfileOrg(sub.profile);
+    const extra = [spec, org].filter(Boolean).join(" — ");
     const color = val === 1 ? "text-rose-600" : val === 2 ? "text-amber-600" : val === 3 ? "text-sky-600" : val === 4 ? "text-emerald-600" : "text-slate-400";
     return `
       <tr>
         <td>
           <div class="text-sm font-bold text-sky-950">${escapeHtml(name)}</div>
-          <div class="text-xs text-slate-500">${escapeHtml([spec, org].filter(Boolean).join(" — "))}</div>
+          <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
+          ${extra ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(extra)}</div>` : ""}
         </td>
         <td class="text-center text-sm font-bold ${color}">${val ? `${val} - ${getLevelLabel(val)}` : "—"}</td>
         <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
@@ -348,13 +370,13 @@ function openItemDetailModal(itemId) {
         <table class="beaton-table" style="min-width: 680px;">
           <thead>
             <tr>
-              <th style="width: 30%;">Chuyên gia</th>
+              <th style="width: 32%;">Chuyên gia</th>
               <th style="width: 180px;">Mức độ phù hợp</th>
               <th>Góp ý chỉnh sửa</th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="3" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào gửi đánh giá.</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="3" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào gửi bản đánh giá.</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -383,7 +405,7 @@ function renderExpertsAndHistory() {
 
   const roster = Array.from(rosterMap.values());
   document.getElementById("expert-stats-line").textContent =
-    `Tổng tài khoản: ${roster.length} • Đã nộp: ${latestSubs.length} • Tổng bản lịch sử: ${historyList.length}`;
+    `Tổng tài khoản: ${roster.length} • Đã gửi: ${latestSubs.length} • Tổng bản đánh giá đã gửi: ${historyList.length}`;
 
   document.getElementById("roster-tbody").innerHTML = roster.map((entry, i) => {
     const name = entry.profile?.displayName || formatDisplayName(entry.profile) || "—";
@@ -392,9 +414,9 @@ function renderExpertsAndHistory() {
     const org = getProfileOrg(entry.profile) || "—";
     let status = `<span class="text-xs font-medium text-slate-500">Chưa bắt đầu</span>`;
     if (entry.latestSub && entry.draft?.status === "draft") {
-      status = `<span class="px-2 py-0.5 text-xs font-semibold rounded-lg bg-sky-100 text-sky-800 border border-sky-200">Đang sửa bản mới</span>`;
+      status = `<span class="px-2 py-0.5 text-xs font-semibold rounded-lg bg-sky-100 text-sky-800 border border-sky-200">Đang sửa bản đánh giá mới</span>`;
     } else if (entry.latestSub) {
-      status = `<span class="px-2 py-0.5 text-xs font-bold rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">Đã nộp</span>`;
+      status = `<span class="px-2 py-0.5 text-xs font-bold rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">Đã gửi</span>`;
     } else if (entry.draft) {
       status = `<span class="px-2 py-0.5 text-xs font-semibold rounded-lg bg-amber-100 text-amber-800 border border-amber-200">Đang chấm (nháp)</span>`;
     }
@@ -412,8 +434,10 @@ function renderExpertsAndHistory() {
     return `
       <tr class="hover:bg-sky-50/40 transition-colors">
         <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-        <td class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</td>
-        <td class="text-xs font-mono text-slate-600">${escapeHtml(email)}</td>
+        <td>
+          <div class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</div>
+          <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
+        </td>
         <td class="text-sm text-slate-700">${escapeHtml(spec)}</td>
         <td class="text-sm text-slate-700">${escapeHtml(org)}</td>
         <td class="text-center">${status}</td>
@@ -421,20 +445,22 @@ function renderExpertsAndHistory() {
         <td class="text-center text-xs font-mono text-slate-600">${escapeHtml(formatDateTimeVN(lastTime))}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="8" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào đăng nhập.</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="text-center py-6 text-sm text-slate-500">Chưa có chuyên gia nào đăng nhập.</td></tr>`;
 
   const listToShow = document.getElementById("chk-latest-only").checked ? latestSubs : historyList;
   document.getElementById("history-tbody").innerHTML = listToShow.map((sub, i) => {
-    const name = sub.profile?.displayName || formatDisplayName(sub.profile) || sub.email;
+    const name = sub.profile?.displayName || formatDisplayName(sub.profile) || "—";
+    const email = sub.email || "";
     const snapItems = sub.itemsSnapshot || items;
     const scores = snapItems.map(it => getScoreValue(sub.ratings, it.id)).filter(v => v >= 1 && v <= 4);
     const meanTxt = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : "—";
     return `
       <tr class="hover:bg-sky-50/40 transition-colors">
         <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
-        <td class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</td>
-        <td class="text-xs font-mono text-slate-600">${escapeHtml(sub.email || "")}</td>
-        <td class="text-center text-sm text-slate-700">${escapeHtml(sub.version || "")}</td>
+        <td>
+          <div class="text-sm font-semibold text-sky-950">${escapeHtml(name)}</div>
+          <div class="text-xs font-mono text-sky-700">${escapeHtml(email)}</div>
+        </td>
         <td class="text-center text-sm font-medium text-sky-950">${sub.itemCount ?? snapItems.length}</td>
         <td class="text-center text-sm font-bold text-sky-950">${meanTxt}</td>
         <td class="text-center text-xs font-mono text-slate-600">${escapeHtml(formatDateTimeVN(sub.submittedAt))}</td>
@@ -443,7 +469,7 @@ function renderExpertsAndHistory() {
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="8" class="text-center py-6 text-sm text-slate-500">Chưa có bài nộp nào.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="text-center py-6 text-sm text-slate-500">Chưa có bản đánh giá nào được gửi.</td></tr>`;
 
   document.querySelectorAll(".btn-view-sub").forEach(btn => {
     btn.addEventListener("click", () => openSubDetailModal(btn.dataset.subId));
@@ -456,13 +482,13 @@ function openSubDetailModal(subId) {
   const name = sub.profile?.displayName || formatDisplayName(sub.profile) || sub.email;
   const spec = getProfileSpecialty(sub.profile);
   const org = getProfileOrg(sub.profile);
-  document.getElementById("submitted-preview-modal-title").textContent = `Bài nộp: ${name}`;
+  document.getElementById("submitted-preview-modal-title").textContent = `Bản đánh giá: ${name}`;
   const items = sub.itemsSnapshot || configData.items || [];
 
   document.getElementById("submitted-preview-modal-body").innerHTML = `
     <div class="bg-white rounded-2xl border border-sky-200 p-4 mb-4 text-sm space-y-1 shadow-sm">
       <div><strong class="text-sky-800">Email:</strong> <span class="font-mono text-xs">${escapeHtml(sub.email || "")}</span>${spec ? ` • <strong class="text-sky-800">Chuyên ngành:</strong> ${escapeHtml(spec)}` : ""}${org ? ` • <strong class="text-sky-800">Đơn vị:</strong> ${escapeHtml(org)}` : ""}</div>
-      <div><strong class="text-sky-800">Thời gian nộp:</strong> ${escapeHtml(formatDateTimeVN(sub.submittedAt))} • <strong class="text-sky-800">Phiên bản:</strong> ${escapeHtml(sub.version || "")}</div>
+      <div><strong class="text-sky-800">Thời gian gửi:</strong> ${escapeHtml(formatDateTimeVN(sub.submittedAt))}</div>
     </div>
     <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
       <div class="overflow-x-auto">
@@ -500,12 +526,11 @@ function openSubDetailModal(subId) {
 
 function renderConfigEditor() {
   document.getElementById("cfg-title").value = configData.title || "";
-  document.getElementById("cfg-version").value = configData.version || "";
   document.getElementById("cfg-is-open").checked = configData.isOpen !== false;
 
   const tbody = document.getElementById("config-items-tbody");
   if (!editableItems.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-sm text-slate-500">Chưa có mục nào. Dùng "+ Thêm mục", "Tạo nhanh 24 mục trống", "Dán từ Excel" hoặc "Nhập Excel".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-sm text-slate-500">Chưa có mục nào. Dùng "+ Thêm mục" hoặc "Dán từ Excel".</td></tr>`;
     return;
   }
 
@@ -568,17 +593,25 @@ function renderConfigEditor() {
   });
   tbody.querySelectorAll(".btn-del-item").forEach(btn => {
     btn.addEventListener("click", () => {
-      editableItems.splice(Number(btn.dataset.idx), 1);
-      renderConfigEditor();
+      const idx = Number(btn.dataset.idx);
+      const item = editableItems[idx];
+      const preview = String(item?.vi || item?.en || "").trim().slice(0, 90);
+      showConfirm({
+        title: `Xác nhận xóa mục ${idx + 1}`,
+        message: `Bạn có chắc muốn xóa mục ${idx + 1}${preview ? ` ("${preview}${preview.length >= 90 ? "..." : ""}")` : ""} khỏi danh sách không?\nLưu ý: Cần nhấn "Lưu & Cập nhật ngay" sau khi chỉnh sửa để áp dụng lên hệ thống.`,
+        okText: "Xóa mục",
+        danger: true,
+        onConfirm: async () => {
+          editableItems.splice(idx, 1);
+          renderConfigEditor();
+          showToast(`Đã xóa mục ${idx + 1} khỏi bảng chỉnh sửa.`, "info");
+        }
+      });
     });
   });
 }
 
-function normalizeHeader(h) {
-  return String(h || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-function buildCVISheetRows(items, latestSubs, threshold) {
+function buildCVISheetRows(items, latestSubs) {
   const stats = computeStatsForItems(items, latestSubs);
   const rows = stats.map(r => {
     const notesMerged = latestSubs
@@ -602,7 +635,6 @@ function buildCVISheetRows(items, latestSubs, threshold) {
       "ĐỘ LỆCH CHUẨN (SD)": r.sd !== null ? Number(r.sd.toFixed(2)) : "",
       "SỐ CHỌN 3-4": r.n > 0 ? r.agree : "",
       "I-CVI": r.icvi !== null ? Number(r.icvi.toFixed(3)) : "",
-      "KẾT LUẬN": r.icvi !== null ? (r.pass ? "Đạt" : "Cần rà soát") : "",
       "TỔNG HỢP GÓP Ý": notesMerged
     };
   });
@@ -615,51 +647,54 @@ function buildCVISheetRows(items, latestSubs, threshold) {
     const scviUA = stats.filter(r => r.ua).length / stats.length;
     rows.push({
       "STT": "TỔNG HỢP",
-      "TIẾNG ANH": `Ngưỡng đạt I-CVI: ${threshold.toFixed(2)}`,
+      "TIẾNG ANH": `S-CVI/Ave: ${scviAve.toFixed(3)}`,
       "TIẾNG VIỆT": `S-CVI/UA: ${scviUA.toFixed(3)}`,
       "SỐ CHUYÊN GIA": latestSubs.length,
       "ĐIỂM TB": Number(overallMean.toFixed(2)),
       "ĐỘ LỆCH CHUẨN (SD)": "",
       "SỐ CHỌN 3-4": "",
       "I-CVI": Number(scviAve.toFixed(3)),
-      "KẾT LUẬN": `S-CVI/Ave | ${stats.filter(r => r.pass).length}/${stats.length} đạt`,
       "TỔNG HỢP GÓP Ý": ""
     });
   }
   return rows;
 }
 
-async function loadAllCoordinatorData() {
-  const [cfgSnap, usersSnap, draftsSnap, histSnap] = await withTimeout(
-    Promise.all([
-      getDoc(doc(db, "beaton_meta", "expert_config")),
-      getDocs(collection(db, "beaton_users")),
-      getDocs(collection(db, "beaton_expert_drafts")),
-      getDocs(collection(db, "beaton_expert_history"))
-    ]),
-    10000
-  );
+async function initCoordinatorDataAndListeners() {
+  if (!isCoordinatorEmail(currentUser?.email)) return;
+  clearSubscriptions();
 
+  const cfgSnap = await withTimeout(getDoc(doc(db, "beaton_meta", "expert_config")), 8000);
   if (cfgSnap.exists()) {
     configData = { ...configData, ...cfgSnap.data() };
     if (!Array.isArray(configData.items)) configData.items = [];
   }
   editableItems = JSON.parse(JSON.stringify(configData.items || []));
   applyToolNameToUI(configData.title);
-
-  usersMap = new Map();
-  usersSnap.forEach(d => usersMap.set(d.id, d.data()));
-
-  draftsList = [];
-  draftsSnap.forEach(d => draftsList.push({ id: d.id, ...d.data() }));
-
-  historyList = [];
-  histSnap.forEach(d => historyList.push({ id: d.id, ...d.data() }));
-  historyList.sort((a, b) => tsToMs(b.submittedAt) - tsToMs(a.submittedAt));
-
-  renderOverview();
-  renderExpertsAndHistory();
   renderConfigEditor();
+
+  activeUnsubs.push(
+    onSnapshot(collection(db, "beaton_users"), (snap) => {
+      usersMap = new Map();
+      snap.forEach(d => usersMap.set(d.id, d.data()));
+      renderExpertsAndHistory();
+    }, (err) => console.error("users snapshot:", err)),
+
+    onSnapshot(collection(db, "beaton_expert_drafts"), (snap) => {
+      draftsList = [];
+      snap.forEach(d => draftsList.push({ id: d.id, ...d.data() }));
+      renderOverview();
+      renderExpertsAndHistory();
+    }, (err) => console.error("drafts snapshot:", err)),
+
+    onSnapshot(collection(db, "beaton_expert_history"), (snap) => {
+      historyList = [];
+      snap.forEach(d => historyList.push({ id: d.id, ...d.data() }));
+      historyList.sort((a, b) => tsToMs(b.submittedAt) - tsToMs(a.submittedAt));
+      renderOverview();
+      renderExpertsAndHistory();
+    }, (err) => console.error("history snapshot:", err))
+  );
 }
 
 async function saveProfileDoc({ fullName, degree, specialty, org }) {
@@ -676,7 +711,7 @@ async function saveProfileDoc({ fullName, degree, specialty, org }) {
   };
   await setDoc(doc(db, "beaton_users", currentUser.uid), payload, { merge: true });
   userProfile = payload;
-  document.getElementById("user-display-name").textContent = payload.displayName || currentUser.email;
+  updateUserHeader(payload.displayName, currentUser.email);
 }
 
 window.handleGoogleLogin = async () => {
@@ -701,6 +736,7 @@ window.handleGoogleLogin = async () => {
 };
 
 window.handleLogout = async () => {
+  clearSubscriptions();
   await signOut(auth);
 };
 
@@ -724,7 +760,7 @@ window.handleProfileSetupSubmit = async (e) => {
       org: document.getElementById("setup-org").value.trim()
     });
     showScreen("workspace-wrapper");
-    await loadAllCoordinatorData();
+    await initCoordinatorDataAndListeners();
     showToast("Đã lưu thông tin điều phối viên.", "success");
   } catch (err) {
     console.error(err);
@@ -745,10 +781,9 @@ window.openProfileEditModal = () => {
   openModal("profile-edit-modal");
 };
 
-window.handleProfileEditSubmit = async (e) => {
+window.handleProfileEditSubmit = (e) => {
   e.preventDefault();
   const errBox = document.getElementById("edit-profile-error");
-  const btn = document.getElementById("edit-profile-submit-btn");
   errBox.classList.add("hidden");
   const fullName = document.getElementById("edit-profile-name").value.trim();
   if (!fullName) {
@@ -756,46 +791,25 @@ window.handleProfileEditSubmit = async (e) => {
     errBox.classList.remove("hidden");
     return;
   }
-  btn.disabled = true;
-  try {
-    await saveProfileDoc({
-      fullName,
-      degree: document.getElementById("edit-profile-degree").value.trim(),
-      specialty: document.getElementById("edit-profile-specialty").value.trim(),
-      org: document.getElementById("edit-profile-org").value.trim()
-    });
-    closeModal("profile-edit-modal");
-    showToast("Đã cập nhật thông tin cá nhân.", "success");
-  } catch (err) {
-    console.error(err);
-    errBox.textContent = "Không thể lưu thông tin.";
-    errBox.classList.remove("hidden");
-  } finally {
-    btn.disabled = false;
-  }
-};
+  const degree = document.getElementById("edit-profile-degree").value.trim();
+  const specialty = document.getElementById("edit-profile-specialty").value.trim();
+  const org = document.getElementById("edit-profile-org").value.trim();
 
-window.refreshAllData = async () => {
-  try {
-    await loadAllCoordinatorData();
-    showToast("Đã làm mới dữ liệu.", "success");
-  } catch (err) {
-    console.error(err);
-    showToast("Không thể tải dữ liệu từ Firestore.", "error");
-  }
+  showConfirm({
+    title: "Xác nhận lưu thông tin cá nhân",
+    message: "Bạn có chắc muốn lưu các thay đổi thông tin cá nhân này không?",
+    okText: "Lưu thông tin",
+    onConfirm: async () => {
+      await saveProfileDoc({ fullName, degree, specialty, org });
+      closeModal("profile-edit-modal");
+      showToast("Đã cập nhật thông tin cá nhân.", "success");
+    }
+  });
 };
 
 window.addItemRow = () => {
   editableItems.push({ id: genId(), en: "", vi: "" });
   renderConfigEditor();
-};
-
-window.fill24Blank = () => {
-  while (editableItems.length < 24) {
-    editableItems.push({ id: genId(), en: "", vi: "" });
-  }
-  renderConfigEditor();
-  showToast(`Danh sách hiện có ${editableItems.length} mục.`, "info");
 };
 
 window.openPasteModal = () => {
@@ -816,76 +830,72 @@ window.applyPasteData = () => {
     showToast("Không tìm thấy dòng hợp lệ.", "error");
     return;
   }
-  editableItems = document.getElementById("chk-paste-replace").checked ? parsed : editableItems.concat(parsed);
-  renderConfigEditor();
-  closeModal("paste-modal");
-  showToast(`Đã nạp ${parsed.length} mục. Nhấn "Lưu & Cập nhật ngay" để đồng bộ sang trang Chuyên gia.`, "success");
+  const replaceAll = document.getElementById("chk-paste-replace").checked;
+  const applyNow = () => {
+    editableItems = replaceAll ? parsed : editableItems.concat(parsed);
+    renderConfigEditor();
+    closeModal("paste-modal");
+    showToast(`Đã nạp ${parsed.length} mục. Nhấn "Lưu & Cập nhật ngay" để đồng bộ sang trang Chuyên gia.`, "success");
+  };
+
+  if (replaceAll && editableItems.length > 0) {
+    showConfirm({
+      title: "Xác nhận thay thế danh sách mục",
+      message: `Thao tác này sẽ xóa toàn bộ ${editableItems.length} mục hiện tại trong bảng chỉnh sửa và thay bằng ${parsed.length} mục vừa dán. Bạn có chắc muốn tiếp tục?`,
+      okText: "Thay thế",
+      danger: true,
+      onConfirm: async () => applyNow()
+    });
+  } else {
+    applyNow();
+  }
 };
 
-window.downloadTemplateExcel = () => {
-  const sample = Array.from({ length: 24 }, (_, i) => ({ "STT": i + 1, "TIẾNG ANH": "", "TIẾNG VIỆT": "" }));
-  const ws = XLSX.utils.json_to_sheet(sample);
-  ws["!cols"] = [{ wch: 6 }, { wch: 45 }, { wch: 45 }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "BoMuc");
-  XLSX.writeFile(wb, `Mau_BoMuc_HoiDong_${todayISO()}.xlsx`);
-};
-
-window.saveConfig = async () => {
-  const btn = document.getElementById("btn-save-config");
+window.saveConfig = () => {
+  if (!isCoordinatorEmail(currentUser?.email)) {
+    showToast("Tài khoản không có quyền điều phối.", "error");
+    return;
+  }
   const title = document.getElementById("cfg-title").value.trim() || DEFAULT_TOOL_NAME;
-  const version = document.getElementById("cfg-version").value.trim() || "T-12";
   const isOpen = document.getElementById("cfg-is-open").checked;
   const cleanItems = editableItems
     .filter(it => String(it.en || "").trim() || String(it.vi || "").trim())
     .map(it => ({ id: it.id || genId(), en: String(it.en || "").trim(), vi: String(it.vi || "").trim() }));
 
-  const payload = {
-    title,
-    version,
-    isOpen,
-    configVersion: (configData.configVersion || 0) + 1,
-    items: cleanItems,
-    updatedAt: serverTimestamp(),
-    updatedBy: currentUser.email
-  };
-  btn.disabled = true;
-  try {
-    await setDoc(doc(db, "beaton_meta", "expert_config"), payload);
-    configData = payload;
-    editableItems = JSON.parse(JSON.stringify(cleanItems));
-    applyToolNameToUI(configData.title);
-    renderConfigEditor();
-    renderOverview();
-    renderExpertsAndHistory();
-    showToast("Đã lưu và đồng bộ ngay sang trang Hội đồng chuyên gia.", "success");
-  } catch (err) {
-    console.error(err);
-    showToast("Lỗi khi lưu cấu hình bộ công cụ.", "error");
-  } finally {
-    btn.disabled = false;
-  }
-};
-
-window.exportCVIOnly = () => {
-  const items = configData.items || [];
-  const latestSubs = getLatestSubmissionsByExpert();
-  const threshold = Number(document.getElementById("cvi-threshold-select").value || 0.78);
-  const rows = buildCVISheetRows(items, latestSubs, threshold);
-  const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ "STT": "" }]);
-  ws["!cols"] = [
-    { wch: 10 }, { wch: 40 }, { wch: 40 },
-    { wch: 14 }, { wch: 11 }, { wch: 16 }, { wch: 13 }, { wch: 11 }, { wch: 18 }, { wch: 48 }
-  ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "TongHop_CVI");
-  XLSX.writeFile(wb, `Bang_CVI_DiemTB_${todayISO()}.xlsx`);
+  showConfirm({
+    title: "Xác nhận lưu & cập nhật bộ công cụ",
+    message: `Tên bộ công cụ: ${title}\nSố mục: ${cleanItems.length}\nTrạng thái: ${isOpen ? "Đang mở chấm điểm" : "Đang tạm khóa"}\n\nThay đổi sẽ được đồng bộ ngay sang trang Hội đồng chuyên gia. Bạn có chắc muốn lưu?`,
+    okText: "Lưu & Cập nhật",
+    onConfirm: async () => {
+      const btn = document.getElementById("btn-save-config");
+      btn.disabled = true;
+      try {
+        const payload = {
+          title,
+          isOpen,
+          configVersion: (configData.configVersion || 0) + 1,
+          items: cleanItems,
+          updatedAt: serverTimestamp(),
+          updatedBy: currentUser.email
+        };
+        await setDoc(doc(db, "beaton_meta", "expert_config"), payload);
+        configData = payload;
+        editableItems = JSON.parse(JSON.stringify(cleanItems));
+        applyToolNameToUI(configData.title);
+        renderConfigEditor();
+        renderOverview();
+        renderExpertsAndHistory();
+        showToast("Đã lưu và đồng bộ ngay sang trang Hội đồng chuyên gia.", "success");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  });
 };
 
 window.exportFullExcel = () => {
   const items = configData.items || [];
   const latestSubs = getLatestSubmissionsByExpert();
-  const threshold = Number(document.getElementById("cvi-threshold-select").value || 0.78);
 
   const s1Rows = latestSubs.map((sub, i) => ({
     "STT": i + 1,
@@ -893,12 +903,11 @@ window.exportFullExcel = () => {
     "EMAIL": sub.email || "",
     "CHUYÊN NGÀNH": getProfileSpecialty(sub.profile),
     "ĐƠN VỊ CÔNG TÁC": getProfileOrg(sub.profile),
-    "PHIÊN BẢN": sub.version || "",
     "SỐ MỤC": sub.itemCount ?? items.length,
-    "THỜI GIAN NỘP": formatDateTimeVN(sub.submittedAt)
+    "THỜI GIAN GỬI": formatDateTimeVN(sub.submittedAt)
   }));
 
-  const s2Rows = buildCVISheetRows(items, latestSubs, threshold);
+  const s2Rows = buildCVISheetRows(items, latestSubs);
 
   const s3Rows = items.map((it, idx) => {
     const obj = { "STT": idx + 1, "TIẾNG ANH": it.en, "TIẾNG VIỆT": it.vi };
@@ -928,23 +937,22 @@ window.exportFullExcel = () => {
 
   const s5Rows = historyList.map((sub, i) => ({
     "STT": i + 1,
-    "MÃ BẢN NỘP": sub.id,
+    "MÃ BẢN ĐÁNH GIÁ": sub.id,
     "CHUYÊN GIA": sub.profile?.displayName || formatDisplayName(sub.profile) || sub.email,
     "EMAIL": sub.email || "",
-    "PHIÊN BẢN": sub.version || "",
     "SỐ MỤC": sub.itemCount ?? (sub.itemsSnapshot?.length || 0),
-    "THỜI GIAN NỘP": formatDateTimeVN(sub.submittedAt)
+    "THỜI GIAN GỬI": formatDateTimeVN(sub.submittedAt)
   }));
 
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.json_to_sheet(s1Rows.length ? s1Rows : [{ "STT": "" }]);
-  ws1["!cols"] = [{ wch: 6 }, { wch: 28 }, { wch: 28 }, { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 10 }, { wch: 20 }];
+  ws1["!cols"] = [{ wch: 6 }, { wch: 28 }, { wch: 28 }, { wch: 24 }, { wch: 30 }, { wch: 10 }, { wch: 22 }];
   XLSX.utils.book_append_sheet(wb, ws1, "ThongTin_HoiDong");
 
   const ws2 = XLSX.utils.json_to_sheet(s2Rows.length ? s2Rows : [{ "STT": "" }]);
   ws2["!cols"] = [
     { wch: 10 }, { wch: 40 }, { wch: 40 },
-    { wch: 14 }, { wch: 11 }, { wch: 16 }, { wch: 13 }, { wch: 11 }, { wch: 22 }, { wch: 48 }
+    { wch: 14 }, { wch: 11 }, { wch: 16 }, { wch: 13 }, { wch: 11 }, { wch: 48 }
   ];
   XLSX.utils.book_append_sheet(wb, ws2, "TongHop_CVI");
 
@@ -957,61 +965,11 @@ window.exportFullExcel = () => {
   XLSX.utils.book_append_sheet(wb, ws4, "ChiTiet_GopY");
 
   const ws5 = XLSX.utils.json_to_sheet(s5Rows.length ? s5Rows : [{ "STT": "" }]);
-  ws5["!cols"] = [{ wch: 6 }, { wch: 24 }, { wch: 28 }, { wch: 26 }, { wch: 12 }, { wch: 10 }, { wch: 22 }];
-  XLSX.utils.book_append_sheet(wb, ws5, "LichSu_Nop");
+  ws5["!cols"] = [{ wch: 6 }, { wch: 24 }, { wch: 28 }, { wch: 26 }, { wch: 10 }, { wch: 22 }];
+  XLSX.utils.book_append_sheet(wb, ws5, "LichSu_Gui");
 
-  XLSX.writeFile(wb, `TongHop_HoiDongChuyenGia_${todayISO()}.xlsx`);
+  XLSX.writeFile(wb, `BaoCao_HoiDongChuyenGia_${todayISO()}.xlsx`);
 };
-
-document.getElementById("file-import-excel").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: "array" });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-    if (!matrix.length) throw new Error("File rỗng");
-
-    const header = matrix[0].map(normalizeHeader);
-    let enIdx = header.findIndex(h => h.includes("tieng anh") || h === "english" || h === "en");
-    let viIdx = header.findIndex(h => h.includes("tieng viet") || h === "vietnamese" || h === "vi");
-    let startRow = 1;
-
-    if (enIdx === -1 || viIdx === -1) {
-      const hasHeaderText = Number.isNaN(Number(matrix[0][0])) || matrix[0][0] === "";
-      startRow = hasHeaderText ? 1 : 0;
-      const sample = matrix[startRow] || matrix[0];
-      if (sample.length >= 3 && !Number.isNaN(Number(sample[0]))) {
-        enIdx = 1;
-        viIdx = 2;
-      } else {
-        enIdx = 0;
-        viIdx = 1;
-      }
-    }
-
-    const imported = [];
-    for (let i = startRow; i < matrix.length; i++) {
-      const row = matrix[i];
-      const en = String(row[enIdx] ?? "").trim();
-      const vi = String(row[viIdx] ?? "").trim();
-      if (en || vi) imported.push({ id: genId(), en, vi });
-    }
-    if (!imported.length) {
-      showToast("Không đọc được mục nào từ file Excel.", "error");
-      return;
-    }
-    editableItems = imported;
-    renderConfigEditor();
-    showToast(`Đã nhập ${imported.length} mục từ ${file.name}. Nhấn "Lưu & Cập nhật ngay" để đồng bộ.`, "success");
-  } catch (err) {
-    console.error(err);
-    showToast("Không thể đọc file Excel/CSV.", "error");
-  } finally {
-    e.target.value = "";
-  }
-});
 
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1028,7 +986,6 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   });
 });
 
-document.getElementById("cvi-threshold-select").addEventListener("change", renderOverview);
 document.getElementById("chk-latest-only").addEventListener("change", renderExpertsAndHistory);
 
 let authResolved = false;
@@ -1039,6 +996,8 @@ setTimeout(() => {
 onAuthStateChanged(auth, async (user) => {
   authResolved = true;
   currentUser = user;
+  clearSubscriptions();
+
   if (!user) {
     showScreen("login-screen");
     return;
@@ -1064,13 +1023,13 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
 
-    document.getElementById("user-display-name").textContent = formatDisplayName(userProfile) || user.email;
+    updateUserHeader(formatDisplayName(userProfile), user.email);
     showScreen("workspace-wrapper");
-    await loadAllCoordinatorData();
+    await initCoordinatorDataAndListeners();
   } catch (err) {
     console.error(err);
-    document.getElementById("user-display-name").textContent = user.displayName || user.email;
+    updateUserHeader(user.displayName, user.email);
     showScreen("workspace-wrapper");
-    showToast("Không thể tải đầy đủ dữ liệu từ Firestore. Kiểm tra firestore.rules và nhấn Tải lại.", "error");
+    showToast("Không thể tải đầy đủ dữ liệu từ Firestore. Kiểm tra firestore.rules và kết nối mạng.", "error");
   }
 });
