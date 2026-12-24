@@ -3,171 +3,386 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hội đồng Chuyên gia — Thích nghi Xuyên văn hóa Beaton (Back-PAQ-10)</title>
+  <title>Hội đồng chuyên gia | Chuyển ngữ - Back Pain Attitudes Questionnaire</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] } } } };
+  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="min-h-screen">
+<body data-page="expert" class="min-h-screen flex flex-col bg-sky-50 text-sky-950 antialiased">
 
-  <!-- Màn hình đăng nhập -->
-  <section id="loginView" class="min-h-screen flex items-center justify-center p-4">
-    <div class="beaton-card w-full max-w-lg p-8 text-center">
-      <h1 class="text-2xl font-bold text-sky-900 mb-2">Hội đồng Chuyên gia</h1>
-      <p class="text-slate-700 mb-6">Đánh giá nội dung thích nghi xuyên văn hóa theo quy trình Beaton (2000)</p>
-      <button id="btnGoogleSignIn" type="button" class="btn-primary w-full py-3">
-        Đăng nhập bằng Google
-      </button>
-      <p id="loginError" class="text-red-700 mt-4 hidden"></p>
+  <!-- Màn hình tải -->
+  <div id="loading-screen" class="no-print fixed inset-0 z-50 flex flex-col items-center justify-center bg-sky-50 text-sky-950 p-6">
+    <div class="w-12 h-12 rounded-2xl bg-sky-500 flex items-center justify-center mb-4 animate-pulse shadow-md">
+      <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+      </svg>
     </div>
-  </section>
+    <h2 class="text-lg font-bold tracking-tight">Đang tải trang Hội đồng chuyên gia...</h2>
+  </div>
 
-  <!-- Giao diện chính -->
-  <div id="appView" class="hidden min-h-screen flex flex-col">
+  <!-- Màn hình đăng nhập (Google) -->
+  <div id="login-screen" class="no-print hidden min-h-screen flex-1 flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4 sm:p-6">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden border border-sky-200 p-6 sm:p-8 space-y-6">
+      <div class="text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-sky-500 flex items-center justify-center mx-auto shadow-sm">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+          </svg>
+        </div>
+        <h1 class="text-xl font-bold text-sky-950">Chuyển ngữ - Back Pain Attitudes Questionnaire</h1>
+        <p class="text-sm font-semibold text-sky-700">Hội đồng chuyên gia</p>
+      </div>
 
-    <!-- Thanh tiêu đề -->
-    <header class="beaton-header sticky top-0 z-30">
-      <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div id="firebase-config-notice" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
+        <strong>Chưa cấu hình hệ thống:</strong> Vui lòng kiểm tra cấu hình kết nối máy chủ trong tệp <code>firebase-config.js</code>.
+      </div>
+
+      <div class="space-y-3">
+        <div id="login-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700 font-medium"></div>
+
+        <button id="google-login-btn" type="button" onclick="handleGoogleLogin()" class="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-sky-50 border-2 border-sky-200 hover:border-sky-400 disabled:opacity-60 text-sky-950 text-base font-bold shadow-sm transition flex items-center justify-center gap-3">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 01-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0012 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.29a7.21 7.21 0 010-4.58V6.62H1.28a12 12 0 000 10.76l4-3.09z"/>
+            <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 001.28 6.62l4 3.09c.95-2.84 3.6-4.95 6.72-4.95z"/>
+          </svg>
+          <span id="google-login-btn-text">Đăng nhập bằng Google</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Màn hình nhập thông tin lần đầu (đồng bộ 5 trường, không gợi ý placeholder) -->
+  <div id="profile-setup-screen" class="no-print hidden min-h-screen flex-1 flex items-center justify-center bg-gradient-to-br from-sky-100 via-blue-50 to-sky-200 p-4 sm:p-6">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden border border-sky-200 p-6 sm:p-8 space-y-6">
+      <div class="text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-sky-500 flex items-center justify-center mx-auto shadow-sm">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </div>
+        <h1 class="text-xl font-bold text-sky-950">Thông tin chuyên gia</h1>
+      </div>
+
+      <form id="profile-setup-form" onsubmit="handleProfileSetupSubmit(event)" class="space-y-4">
+        <div id="setup-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700 font-medium"></div>
+
         <div>
-          <h1 id="projectTitle" class="text-xl font-bold text-sky-900">Hội đồng Chuyên gia — Back-PAQ-10</h1>
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 mt-0.5">
-            <span id="versionLabel" class="font-medium"></span>
-            <span id="globalSaveStatus" class="text-sky-700 font-medium"></span>
+          <label for="setup-name" class="block text-sm font-semibold text-sky-950 mb-1.5">Họ và tên <span class="text-rose-600">*</span></label>
+          <input
+            id="setup-name"
+            type="text"
+            required
+            autocomplete="name"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
+        </div>
+
+        <div>
+          <label for="setup-degree" class="block text-sm font-semibold text-sky-950 mb-1.5">Học hàm / Học vị <span class="text-xs font-normal text-slate-500">(không bắt buộc)</span></label>
+          <select
+            id="setup-degree"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          >
+            <option value="">-- Không chọn --</option>
+            <option value="Cử nhân (CN)">Cử nhân (CN)</option>
+            <option value="Thạc sĩ (ThS)">Thạc sĩ (ThS)</option>
+            <option value="Tiến sĩ (TS)">Tiến sĩ (TS)</option>
+            <option value="Phó Giáo sư (PGS.TS)">Phó Giáo sư (PGS.TS)</option>
+            <option value="Giáo sư (GS.TS)">Giáo sư (GS.TS)</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="setup-specialty" class="block text-sm font-semibold text-sky-950 mb-1.5">Chuyên ngành <span class="text-xs font-normal text-slate-500">(không bắt buộc)</span></label>
+          <input
+            id="setup-specialty"
+            type="text"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
+        </div>
+
+        <div>
+          <label for="setup-org" class="block text-sm font-semibold text-sky-950 mb-1.5">Đơn vị công tác <span class="text-xs font-normal text-slate-500">(không bắt buộc)</span></label>
+          <input
+            id="setup-org"
+            type="text"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
+        </div>
+
+        <div>
+          <label for="setup-email" class="block text-sm font-semibold text-sky-950 mb-1.5">Email Google</label>
+          <input
+            id="setup-email"
+            type="email"
+            readonly
+            disabled
+            class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed select-all"
+          />
+        </div>
+
+        <button
+          id="setup-submit-btn"
+          type="submit"
+          class="w-full py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white text-base font-bold shadow-sm transition"
+        >
+          Xác nhận &amp; Bắt đầu đánh giá
+        </button>
+
+        <button
+          type="button"
+          onclick="handleLogout()"
+          class="w-full py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-sm font-semibold transition"
+        >
+          Đổi tài khoản Google khác
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Không gian làm việc -->
+  <div id="workspace-wrapper" class="hidden flex-1 flex flex-col">
+    <header class="no-print bg-white border-b border-sky-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+            </svg>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-sky-950 tracking-tight">
+              Chuyển ngữ - Back Pain Attitudes Questionnaire
+            </h1>
+            <span class="px-2 py-0.5 text-[11px] font-bold rounded-lg bg-sky-100 text-sky-800 border border-sky-200">
+              Hội đồng chuyên gia
+            </span>
           </div>
         </div>
+
         <div class="flex flex-wrap items-center gap-2">
-          <span id="userDisplayBadge" class="badge-sky"></span>
-          <a id="linkCoordinator" href="./coordinator.html" class="btn-outline no-underline hidden">Trang Điều phối</a>
-          <button id="btnEditProfile" type="button" class="btn-secondary">Hồ sơ</button>
-          <button id="btnExportMyExcel" type="button" class="btn-outline">Xuất Excel của tôi</button>
-          <button id="btnSignOut" type="button" class="btn-outline">Đăng xuất</button>
+          <a id="link-coordinator" href="./coordinator.html" class="hidden px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+            Trang điều phối
+          </a>
+          <button type="button" onclick="openOriginalPreviewModal()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+            Xem bản gốc
+          </button>
+          <button type="button" onclick="exportMyExcel()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">
+            Xuất Excel
+          </button>
+
+          <div class="flex items-center gap-2 bg-sky-50 rounded-xl px-3 py-1.5 border border-sky-200">
+            <div id="user-display-name" class="text-xs font-bold text-sky-950 leading-tight">—</div>
+            <button type="button" onclick="openProfileEditModal()" class="ml-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-white hover:bg-sky-100 text-sky-800 border border-sky-200 transition">
+              Sửa thông tin
+            </button>
+            <button type="button" onclick="handleLogout()" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+              Đăng xuất
+            </button>
+          </div>
         </div>
       </div>
     </header>
 
-    <main class="max-w-[1440px] w-full mx-auto px-4 py-4 flex-1">
+    <main id="app-content" class="no-print flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
 
-      <!-- Trạng thái đã khóa / đã nộp -->
-      <div id="lockBanner" class="beaton-card bg-amber-50 border-amber-300 p-4 mb-4 hidden">
-        <span class="font-bold text-amber-900">Đợt đánh giá hiện đang tạm khóa bởi Điều phối viên.</span>
-        <span class="text-amber-900"> Thầy/Cô có thể xem và xuất Excel phần đã đánh giá.</span>
+      <!-- Cảnh báo đợt đánh giá đang khóa -->
+      <div id="lock-banner" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+        <strong>Đợt đánh giá hiện đang tạm khóa bởi điều phối viên.</strong> Thầy/Cô vẫn có thể xem lại và xuất Excel kết quả đã chấm.
       </div>
 
-      <div id="submittedBanner" class="beaton-card bg-green-50 border-green-300 p-4 mb-4 flex flex-wrap items-center justify-between gap-3 hidden">
+      <!-- Thông báo đã nộp bài -->
+      <div id="submitted-banner" class="hidden p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span class="font-bold text-green-900">Đã gửi đánh giá cho Điều phối viên</span>
-          <span id="submittedAtText" class="text-green-900 ml-2"></span>
+          <span class="font-bold">Đã gửi đánh giá cho điều phối viên</span>
+          <span id="submitted-at-text" class="ml-1.5 text-emerald-800"></span>
         </div>
-        <button id="btnUnlockRevise" type="button" class="btn-secondary">Chỉnh sửa &amp; Gửi bản cập nhật mới</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openSubmittedPreviewModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
+            Xem bản đã gửi
+          </button>
+          <button id="unlock-revise-btn" type="button" onclick="handleUnlockRevise()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            Chỉnh sửa &amp; Gửi bản mới
+          </button>
+        </div>
       </div>
 
-      <!-- Chú giải thang điểm 1-4 -->
-      <div class="beaton-card p-3 mb-4 flex flex-wrap items-center justify-between gap-3 bg-sky-50">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span class="font-bold text-sky-900">Thang điểm:</span>
-          <span><strong class="text-red-700">1</strong> Không phù hợp</span>
-          <span><strong class="text-amber-700">2</strong> Cần chỉnh sửa nhiều</span>
-          <span><strong class="text-sky-700">3</strong> Phù hợp (chỉnh nhẹ)</span>
-          <span><strong class="text-green-700">4</strong> Rất phù hợp</span>
+      <!-- Thanh thông tin phiên bản, thang điểm & trạng thái lưu -->
+      <div class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm">
+          <span id="version-badge" class="px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-bold border border-sky-200">T-12</span>
+          <span class="font-semibold text-sky-950">Thang điểm:</span>
+          <span><strong class="text-rose-600">1</strong> Không phù hợp</span>
+          <span><strong class="text-amber-600">2</strong> Sửa nhiều</span>
+          <span><strong class="text-sky-600">3</strong> Phù hợp (sửa nhẹ)</span>
+          <span><strong class="text-emerald-600">4</strong> Rất phù hợp</span>
         </div>
-        <div id="progressSummary" class="font-bold text-sky-900"></div>
+        <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+          <span id="save-status" class="text-sky-700 font-medium"></span>
+          <span id="progress-summary" class="font-bold text-sky-950 bg-sky-50 px-3 py-1 rounded-xl border border-sky-200">0/0 mục</span>
+        </div>
       </div>
 
       <!-- Điều hướng 2 tầng -->
-      <section class="beaton-card p-3 mb-4 sticky top-[76px] z-20 bg-white">
-        <!-- Tầng 1: Bộ lọc & nút gửi -->
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-sky-100">
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" class="btn-secondary filter-btn" data-filter="all">Tất cả</button>
-            <button type="button" class="btn-outline filter-btn" data-filter="incomplete">Chưa hoàn thành</button>
-            <button type="button" class="btn-outline filter-btn" data-filter="done">Đã chấm đủ</button>
-            <button type="button" class="btn-outline filter-btn" data-filter="low">Có điểm ≤ 2</button>
+      <section class="bg-white rounded-2xl border border-sky-200 shadow-sm p-4 sticky top-[61px] z-20 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-sky-100">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition">Tất cả</button>
+            <button type="button" data-filter="incomplete" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Chưa chấm đủ</button>
+            <button type="button" data-filter="done" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Đã chấm đủ</button>
+            <button type="button" data-filter="low" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition">Có điểm ≤ 2</button>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btnSubmitEval" type="button" class="btn-primary">Gửi đánh giá cho Điều phối viên</button>
-          </div>
+          <button id="submit-eval-btn" type="button" onclick="handleSubmitClick()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-sky-500 hover:bg-sky-600 disabled:opacity-50 text-white shadow-sm transition">
+            Gửi đánh giá cho điều phối viên
+          </button>
         </div>
-        <!-- Tầng 2: Lưới nhảy nhanh từng mục -->
-        <div id="jumpNavGrid" class="flex flex-wrap gap-1.5 pt-3"></div>
+        <div id="jump-nav-grid" class="flex flex-wrap gap-1.5"></div>
       </section>
 
-      <!-- Trạng thái chưa có bộ câu hỏi -->
-      <div id="emptyConfigBox" class="beaton-card p-8 text-center hidden">
-        <p class="font-bold text-sky-900 mb-1">Chưa có bộ mục nào được công bố.</p>
-        <p class="text-slate-700">Điều phối viên cần nhập và lưu danh sách mục đánh giá tại trang Điều phối.</p>
+      <!-- Trạng thái chưa công bố bộ mục -->
+      <div id="empty-config-box" class="hidden bg-white rounded-2xl border border-sky-200 shadow-sm p-10 text-center space-y-1.5">
+        <p class="text-base font-bold text-sky-950">Chưa có bộ mục nào được công bố</p>
+        <p class="text-sm text-slate-600">Điều phối viên cần nhập và lưu danh sách mục đánh giá tại trang điều phối.</p>
       </div>
 
       <!-- Bảng đánh giá -->
-      <div id="tableWrapper" class="beaton-table-wrap mb-6">
-        <table class="beaton-table">
-          <thead>
-            <tr>
-              <th style="width: 68px;">STT</th>
-              <th style="width: 34%;">NỘI DUNG (TIẾNG ANH / TIẾNG VIỆT)</th>
-              <th style="width: 350px;">ĐÁNH GIÁ TƯƠNG ĐƯƠNG (1–4)</th>
-              <th>ĐỀ XUẤT / GHI CHÚ</th>
-            </tr>
-          </thead>
-          <tbody id="evaluationTbody"></tbody>
-        </table>
+      <div id="table-wrapper" class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="beaton-table">
+            <thead>
+              <tr>
+                <th style="width: 72px;">STT</th>
+                <th style="width: 35%;">TIẾNG ANH / TIẾNG VIỆT</th>
+                <th style="width: 310px;">ĐÁNH GIÁ TƯƠNG ĐƯƠNG (1–4)</th>
+                <th>ĐỀ XUẤT / GHI CHÚ</th>
+              </tr>
+            </thead>
+            <tbody id="evaluation-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </main>
   </div>
 
-  <!-- Modal hồ sơ -->
-  <div id="profileModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-xl font-bold text-sky-900">Thông tin thành viên Hội đồng</h2>
-        <button id="btnCloseProfile" type="button" class="btn-outline hidden">Đóng</button>
+  <!-- Modal Chỉnh sửa thông tin cá nhân -->
+  <div id="profile-edit-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-sky-200">
+      <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-4 flex items-center justify-between">
+        <h3 class="font-bold text-base">Chỉnh sửa thông tin cá nhân</h3>
+        <button type="button" onclick="closeModal('profile-edit-modal')" class="text-sky-700 hover:text-sky-950 p-1 rounded-lg">✕</button>
       </div>
-      <form id="profileForm" class="space-y-4">
+      <form id="profile-edit-form" onsubmit="handleProfileEditSubmit(event)" class="p-5 space-y-3.5">
+        <div id="edit-profile-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"></div>
+
         <div>
-          <label class="block font-medium mb-1" for="pfTitle">Học hàm / Học vị (không bắt buộc)</label>
-          <select id="pfTitle" class="beaton-select">
-            <option value="">Không chọn</option>
-            <option value="CN">CN</option>
-            <option value="ThS">ThS</option>
-            <option value="TS">TS</option>
-            <option value="PGS.TS">PGS.TS</option>
-            <option value="GS.TS">GS.TS</option>
+          <label for="edit-profile-name" class="block text-xs font-semibold text-sky-950 mb-1">Họ và tên <span class="text-rose-600">*</span></label>
+          <input
+            id="edit-profile-name"
+            type="text"
+            required
+            autocomplete="name"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
+        </div>
+
+        <div>
+          <label for="edit-profile-degree" class="block text-xs font-semibold text-sky-950 mb-1">Học hàm / Học vị <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
+          <select
+            id="edit-profile-degree"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          >
+            <option value="">-- Không chọn --</option>
+            <option value="Cử nhân (CN)">Cử nhân (CN)</option>
+            <option value="Thạc sĩ (ThS)">Thạc sĩ (ThS)</option>
+            <option value="Tiến sĩ (TS)">Tiến sĩ (TS)</option>
+            <option value="Phó Giáo sư (PGS.TS)">Phó Giáo sư (PGS.TS)</option>
+            <option value="Giáo sư (GS.TS)">Giáo sư (GS.TS)</option>
           </select>
         </div>
+
         <div>
-          <label class="block font-medium mb-1" for="pfFullName">Họ và tên *</label>
-          <input id="pfFullName" type="text" class="beaton-input" required />
+          <label for="edit-profile-specialty" class="block text-xs font-semibold text-sky-950 mb-1">Chuyên ngành <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
+          <input
+            id="edit-profile-specialty"
+            type="text"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
         </div>
+
         <div>
-          <label class="block font-medium mb-1" for="pfSpecialty">Chuyên ngành *</label>
-          <input id="pfSpecialty" type="text" class="beaton-input" required />
+          <label for="edit-profile-org" class="block text-xs font-semibold text-sky-950 mb-1">Đơn vị công tác <span class="font-normal text-slate-500">(không bắt buộc)</span></label>
+          <input
+            id="edit-profile-org"
+            type="text"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950"
+          />
         </div>
+
         <div>
-          <label class="block font-medium mb-1" for="pfWorkplace">Đơn vị công tác *</label>
-          <input id="pfWorkplace" type="text" class="beaton-input" required />
+          <label for="edit-profile-email" class="block text-xs font-semibold text-sky-950 mb-1">Email Google</label>
+          <input
+            id="edit-profile-email"
+            type="email"
+            readonly
+            disabled
+            class="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed select-all"
+          />
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="submit" class="btn-primary">Lưu hồ sơ</button>
+
+        <div class="pt-3 border-t border-sky-100 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('profile-edit-modal')" class="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">Hủy</button>
+          <button id="edit-profile-submit-btn" type="submit" class="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white transition">Lưu thông tin</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Modal xác nhận gửi -->
-  <div id="confirmSubmitModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h2 class="text-xl font-bold text-sky-900 mb-3">Xác nhận gửi đánh giá</h2>
-      <p id="confirmSubmitText" class="mb-5 text-slate-800"></p>
-      <div class="flex justify-end gap-2">
-        <button id="btnCancelSubmit" type="button" class="btn-outline">Quay lại</button>
-        <button id="btnConfirmSubmit" type="button" class="btn-primary">Xác nhận gửi</button>
+  <!-- Modal Xem toàn bộ Bản gốc -->
+  <div id="original-preview-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full overflow-hidden border border-sky-200 flex flex-col max-h-[90vh]">
+      <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-4 flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-base">Xem toàn bộ Bản gốc Tiếng Anh &amp; Bản dịch</h3>
+        <button type="button" onclick="closeModal('original-preview-modal')" class="text-sky-700 hover:text-sky-950 p-1 rounded-lg">✕</button>
+      </div>
+      <div id="original-preview-modal-body" class="p-6 overflow-y-auto flex-1 bg-sky-50/40"></div>
+    </div>
+  </div>
+
+  <!-- Modal Xem lại bản đánh giá đã gửi -->
+  <div id="submitted-preview-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-5xl w-full overflow-hidden border border-sky-200 flex flex-col max-h-[90vh]">
+      <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-4 flex items-center justify-between shrink-0">
+        <h3 id="submitted-preview-modal-title" class="font-bold text-base">Lịch sử bản đánh giá đã gửi</h3>
+        <button type="button" onclick="closeModal('submitted-preview-modal')" class="text-sky-700 hover:text-sky-950 p-1 rounded-lg">✕</button>
+      </div>
+      <div id="submitted-preview-modal-body" class="p-6 overflow-y-auto flex-1 bg-sky-50/40"></div>
+    </div>
+  </div>
+
+  <!-- Modal Xác nhận dùng chung -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-sky-200">
+      <div class="p-5 space-y-2.5">
+        <h3 id="confirm-title" class="font-bold text-base text-sky-950">Xác nhận thao tác</h3>
+        <p id="confirm-message" class="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words"></p>
+      </div>
+      <div class="px-5 py-3 bg-sky-50/60 border-t border-sky-100 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('confirm-modal')" class="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">Hủy bỏ</button>
+        <button type="button" id="confirm-ok-btn" class="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white">Đồng ý</button>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast-banner hidden"></div>
+  <!-- Thông báo nổi -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -191,12 +406,20 @@
       firebaseConfig,
       CRITERIA,
       isCoordinatorEmail,
+      normalizeDegreeOption,
       formatDisplayName,
+      getProfileSpecialty,
+      getProfileOrg,
       escapeHtml,
       formatTimeVN,
       formatDateTimeVN,
       todayISO
     } from "./firebase-config.js";
+
+    const hasConfig = Boolean(firebaseConfig?.apiKey && firebaseConfig?.projectId);
+    if (!hasConfig) {
+      document.getElementById("firebase-config-notice").classList.remove("hidden");
+    }
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
@@ -207,62 +430,85 @@
     // State
     let currentUser = null;
     let userProfile = null;
-    let configData = { title: "Hội đồng Chuyên gia — Back-PAQ-10", version: "T-12", configVersion: 1, isOpen: true, items: [] };
+    let configData = {
+      title: "Chuyển ngữ - Back Pain Attitudes Questionnaire",
+      version: "T-12",
+      configVersion: 1,
+      isOpen: true,
+      items: []
+    };
     let draftState = {
-      ratings: {},        // { itemId: { semantic: 4, idiomatic: 4, experiential: 4, conceptual: 4 } }
-      notes: {},          // { itemId: "..." }
-      itemSavedAt: {},    // { itemId: "HH:MM:SS" }
-      status: "draft",    // "draft" | "submitted"
+      ratings: {},
+      notes: {},
+      itemSavedAt: {},
+      status: "draft",
       lastSubmittedAt: null,
       lastSubmissionId: null
     };
     let isLockedBySubmission = false;
     let activeFilter = "all";
     let saveTimer = null;
-    let profileMandatory = false;
 
-    // DOM refs
-    const loginView = document.getElementById("loginView");
-    const appView = document.getElementById("appView");
-    const btnGoogleSignIn = document.getElementById("btnGoogleSignIn");
-    const loginError = document.getElementById("loginError");
-    const projectTitle = document.getElementById("projectTitle");
-    const versionLabel = document.getElementById("versionLabel");
-    const globalSaveStatus = document.getElementById("globalSaveStatus");
-    const userDisplayBadge = document.getElementById("userDisplayBadge");
-    const linkCoordinator = document.getElementById("linkCoordinator");
-    const lockBanner = document.getElementById("lockBanner");
-    const submittedBanner = document.getElementById("submittedBanner");
-    const submittedAtText = document.getElementById("submittedAtText");
-    const progressSummary = document.getElementById("progressSummary");
-    const jumpNavGrid = document.getElementById("jumpNavGrid");
-    const emptyConfigBox = document.getElementById("emptyConfigBox");
-    const tableWrapper = document.getElementById("tableWrapper");
-    const evaluationTbody = document.getElementById("evaluationTbody");
-    const btnSubmitEval = document.getElementById("btnSubmitEval");
-    const btnUnlockRevise = document.getElementById("btnUnlockRevise");
-    const profileModal = document.getElementById("profileModal");
-    const btnCloseProfile = document.getElementById("btnCloseProfile");
-    const profileForm = document.getElementById("profileForm");
-    const pfTitle = document.getElementById("pfTitle");
-    const pfFullName = document.getElementById("pfFullName");
-    const pfSpecialty = document.getElementById("pfSpecialty");
-    const pfWorkplace = document.getElementById("pfWorkplace");
-    const confirmSubmitModal = document.getElementById("confirmSubmitModal");
-    const confirmSubmitText = document.getElementById("confirmSubmitText");
-    const toastEl = document.getElementById("toast");
+    // UI Helpers
+    function showScreen(id) {
+      ["loading-screen", "login-screen", "profile-setup-screen", "workspace-wrapper"].forEach(s => {
+        document.getElementById(s).classList.toggle("hidden", s !== id);
+      });
+    }
 
-    let toastTimer = null;
-    function showToast(msg, type = "info") {
-      toastEl.textContent = msg;
-      toastEl.className = "toast-banner" + (type === "error" ? " error" : type === "success" ? " success" : "");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3400);
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+    window.closeModal = closeModal;
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const tone = type === "success"
+        ? "bg-emerald-600 text-white border-emerald-700"
+        : type === "error"
+          ? "bg-rose-600 text-white border-rose-700"
+          : "bg-sky-950 text-white border-sky-900";
+      const toast = document.createElement("div");
+      toast.className = `pointer-events-auto max-w-sm px-4 py-2.5 rounded-xl border shadow-lg text-sm font-medium transition-opacity duration-200 ${tone}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => toast.remove(), 220);
+      }, 3200);
+    }
+
+    function showConfirm({ title, message, okText = "Đồng ý", onConfirm }) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-message").textContent = message;
+      const okBtn = document.getElementById("confirm-ok-btn");
+      okBtn.textContent = okText;
+      okBtn.disabled = false;
+      okBtn.onclick = async () => {
+        okBtn.disabled = true;
+        try {
+          await onConfirm();
+          closeModal("confirm-modal");
+        } finally {
+          okBtn.disabled = false;
+        }
+      };
+      openModal("confirm-modal");
     }
 
     function autoResizeTextarea(el) {
       el.style.height = "auto";
-      el.style.height = Math.max(76, el.scrollHeight) + "px";
+      el.style.height = Math.max(72, el.scrollHeight) + "px";
     }
 
     function isReadOnly() {
@@ -291,72 +537,69 @@
     function updateProgressAndNav() {
       const items = configData.items || [];
       const doneCount = items.filter(it => isItemComplete(it.id)).length;
-      progressSummary.textContent = `Tiến độ: ${doneCount}/${items.length} mục đã chấm đủ`;
+      document.getElementById("progress-summary").textContent = `${doneCount}/${items.length} mục đã chấm đủ`;
 
-      jumpNavGrid.innerHTML = items.map((it, idx) => {
-        const done = isItemComplete(it.id);
-        const partial = isItemPartial(it.id);
-        const low = itemHasLowScore(it.id);
+      const navGrid = document.getElementById("jump-nav-grid");
+      navGrid.innerHTML = items.map((it, idx) => {
         const cls = ["nav-pill"];
-        if (done) cls.push("done");
-        else if (partial) cls.push("partial");
-        if (low) cls.push("flag");
-        return `<button type="button" class="${cls.join(" ")}" data-jump="${escapeHtml(it.id)}" title="Mục ${idx + 1}">${idx + 1}</button>`;
+        if (isItemComplete(it.id)) cls.push("done");
+        else if (isItemPartial(it.id)) cls.push("partial");
+        if (itemHasLowScore(it.id)) cls.push("flag");
+        return `<button type="button" class="${cls.join(" ")}" data-jump="${escapeHtml(it.id)}">${idx + 1}</button>`;
       }).join("");
 
-      jumpNavGrid.querySelectorAll("[data-jump]").forEach(btn => {
+      navGrid.querySelectorAll("[data-jump]").forEach(btn => {
         btn.addEventListener("click", () => {
           const id = btn.dataset.jump;
-          if (activeFilter !== "all") {
-            setFilter("all");
-          }
+          if (activeFilter !== "all") setFilter("all");
           const row = document.getElementById(`item-row-${id}`);
-          if (row) {
-            row.scrollIntoView({ behavior: "smooth", block: "center" });
-          }
+          if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
         });
       });
 
-      btnSubmitEval.disabled = isReadOnly() || items.length === 0;
+      document.getElementById("submit-eval-btn").disabled = isReadOnly() || items.length === 0;
     }
 
     function setFilter(filterKey) {
       activeFilter = filterKey;
       document.querySelectorAll(".filter-btn").forEach(btn => {
-        if (btn.dataset.filter === filterKey) {
-          btn.className = "btn-secondary filter-btn";
-        } else {
-          btn.className = "btn-outline filter-btn";
-        }
+        const active = btn.dataset.filter === filterKey;
+        btn.className = active
+          ? "filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-sky-500 text-white border border-sky-500 transition"
+          : "filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-sky-50 text-sky-800 border border-sky-200 transition";
       });
       renderTable();
     }
 
     function renderBanners() {
-      projectTitle.textContent = configData.title || "Hội đồng Chuyên gia — Back-PAQ-10";
-      versionLabel.textContent = configData.version ? `Phiên bản: ${configData.version}` : "";
-      lockBanner.classList.toggle("hidden", configData.isOpen !== false);
+      document.getElementById("version-badge").textContent = configData.version || "T-12";
+      document.getElementById("lock-banner").classList.toggle("hidden", configData.isOpen !== false);
+      const subBanner = document.getElementById("submitted-banner");
       if (isLockedBySubmission) {
-        submittedBanner.classList.remove("hidden");
-        submittedAtText.textContent = draftState.lastSubmittedAt
+        subBanner.classList.remove("hidden");
+        document.getElementById("submitted-at-text").textContent = draftState.lastSubmittedAt
           ? `(lúc ${formatDateTimeVN(draftState.lastSubmittedAt)})`
           : "";
       } else {
-        submittedBanner.classList.add("hidden");
+        subBanner.classList.add("hidden");
       }
-      btnUnlockRevise.classList.toggle("hidden", configData.isOpen === false);
+      document.getElementById("unlock-revise-btn").classList.toggle("hidden", configData.isOpen === false);
     }
 
     function renderTable() {
       const items = configData.items || [];
+      const emptyBox = document.getElementById("empty-config-box");
+      const tableWrap = document.getElementById("table-wrapper");
+      const tbody = document.getElementById("evaluation-tbody");
+
       if (!items.length) {
-        emptyConfigBox.classList.remove("hidden");
-        tableWrapper.classList.add("hidden");
+        emptyBox.classList.remove("hidden");
+        tableWrap.classList.add("hidden");
         updateProgressAndNav();
         return;
       }
-      emptyConfigBox.classList.add("hidden");
-      tableWrapper.classList.remove("hidden");
+      emptyBox.classList.add("hidden");
+      tableWrap.classList.remove("hidden");
 
       const readOnly = isReadOnly();
       const filtered = items.map((it, idx) => ({ it, idx })).filter(({ it }) => {
@@ -366,7 +609,13 @@
         return true;
       });
 
-      evaluationTbody.innerHTML = filtered.map(({ it, idx }) => {
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-sm text-slate-500">Không có mục nào trong bộ lọc này.</td></tr>`;
+        updateProgressAndNav();
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(({ it, idx }) => {
         const ratings = draftState.ratings[it.id] || {};
         const note = draftState.notes[it.id] || "";
         const savedAt = draftState.itemSavedAt[it.id] || "";
@@ -381,49 +630,44 @@
           }).join("");
           return `
             <div class="flex items-center justify-between gap-2 py-1">
-              <span class="font-medium text-slate-800 whitespace-nowrap">${c.label}</span>
-              <div class="score-group">${btns}</div>
+              <span class="text-xs sm:text-sm font-semibold text-sky-950 whitespace-nowrap">${c.label}</span>
+              <div class="inline-flex gap-1">${btns}</div>
             </div>
           `;
         }).join("");
 
         return `
-          <tr id="item-row-${escapeHtml(it.id)}" class="${done ? "row-done" : "row-missing"}">
-            <td class="text-center font-bold text-sky-900">
-              <div>${idx + 1}</div>
-              <div id="stamp-${escapeHtml(it.id)}" class="text-[13px] font-normal text-sky-700 mt-1">${escapeHtml(savedAt)}</div>
+          <tr id="item-row-${escapeHtml(it.id)}" class="${done ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors">
+            <td class="text-center">
+              <div class="text-sm font-bold text-sky-950">${idx + 1}</div>
+              <div id="stamp-${escapeHtml(it.id)}" class="text-[11px] font-mono text-sky-600 mt-1">${escapeHtml(savedAt)}</div>
             </td>
             <td>
-              <div class="pb-2 mb-2 border-b border-slate-200">
-                <span class="text-[13px] font-bold uppercase text-sky-800 block mb-0.5">TIẾNG ANH</span>
-                <div class="text-slate-900 whitespace-pre-wrap">${escapeHtml(it.en)}</div>
+              <div class="pb-2 mb-2 border-b border-sky-100">
+                <span class="text-[11px] font-bold uppercase tracking-wide text-sky-600 block mb-0.5">Tiếng Anh</span>
+                <div class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.en)}</div>
               </div>
               <div>
-                <span class="text-[13px] font-bold uppercase text-sky-800 block mb-0.5">TIẾNG VIỆT</span>
-                <div class="text-slate-900 font-medium whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
+                <span class="text-[11px] font-bold uppercase tracking-wide text-sky-600 block mb-0.5">Tiếng Việt</span>
+                <div class="text-sm font-semibold text-sky-950 leading-relaxed whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
               </div>
             </td>
-            <td>
-              ${criteriaHtml}
-            </td>
+            <td>${criteriaHtml}</td>
             <td>
               <textarea
-                class="beaton-textarea note-input"
+                class="auto-textarea note-input w-full px-3 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white disabled:bg-slate-50 disabled:text-slate-600 text-sky-950"
                 data-note-item="${escapeHtml(it.id)}"
                 ${readOnly ? "disabled" : ""}
               >${escapeHtml(note)}</textarea>
-              ${low ? '<div class="text-[14px] text-red-700 font-medium mt-1">Có tiêu chí ≤ 2 — nên ghi rõ đề xuất chỉnh sửa</div>' : ""}
+              <div id="low-warn-${escapeHtml(it.id)}" class="${low ? "" : "hidden "}text-xs text-rose-600 font-medium mt-1">
+                Có tiêu chí ≤ 2 điểm — nên ghi rõ đề xuất chỉnh sửa
+              </div>
             </td>
           </tr>
         `;
       }).join("");
 
-      if (!filtered.length) {
-        evaluationTbody.innerHTML = `<tr><td colspan="4" class="text-center py-8 text-slate-600">Không có mục nào trong bộ lọc này.</td></tr>`;
-      }
-
-      // Bind score clicks
-      evaluationTbody.querySelectorAll(".score-btn").forEach(btn => {
+      tbody.querySelectorAll(".score-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           if (isReadOnly()) return;
           const itemId = btn.dataset.item;
@@ -434,42 +678,27 @@
           const stamp = formatTimeVN(new Date());
           draftState.itemSavedAt[itemId] = stamp;
 
-          // Update row UI immediately
-          const siblingBtns = btn.parentElement.querySelectorAll(".score-btn");
-          siblingBtns.forEach(sb => {
+          btn.parentElement.querySelectorAll(".score-btn").forEach(sb => {
             sb.className = "score-btn";
           });
           btn.classList.add(`active-${val}`);
 
           const row = document.getElementById(`item-row-${itemId}`);
           if (row) {
-            row.className = isItemComplete(itemId) ? "row-done" : "row-missing";
+            row.className = `${isItemComplete(itemId) ? "bg-white" : "bg-amber-50/40"} hover:bg-sky-50/40 transition-colors`;
           }
           const stampEl = document.getElementById(`stamp-${itemId}`);
           if (stampEl) stampEl.textContent = stamp;
 
-          // Update warning line when score <= 2 changes
-          const noteCell = row ? row.querySelector("td:last-child") : null;
-          if (noteCell) {
-            const existingWarn = noteCell.querySelector(".low-score-warn");
-            const lowNow = itemHasLowScore(itemId);
-            if (lowNow && !existingWarn) {
-              const div = document.createElement("div");
-              div.className = "low-score-warn text-[14px] text-red-700 font-medium mt-1";
-              div.textContent = "Có tiêu chí ≤ 2 — nên ghi rõ đề xuất chỉnh sửa";
-              noteCell.appendChild(div);
-            } else if (!lowNow && existingWarn) {
-              existingWarn.remove();
-            }
-          }
+          const warnEl = document.getElementById(`low-warn-${itemId}`);
+          if (warnEl) warnEl.classList.toggle("hidden", !itemHasLowScore(itemId));
 
           updateProgressAndNav();
           scheduleDraftSave();
         });
       });
 
-      // Bind note inputs
-      evaluationTbody.querySelectorAll(".note-input").forEach(ta => {
+      tbody.querySelectorAll(".note-input").forEach(ta => {
         autoResizeTextarea(ta);
         ta.addEventListener("input", () => {
           autoResizeTextarea(ta);
@@ -488,7 +717,7 @@
 
     function scheduleDraftSave() {
       if (!currentUser || isReadOnly()) return;
-      globalSaveStatus.textContent = "Đang lưu...";
+      document.getElementById("save-status").textContent = "Đang lưu...";
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => persistDraftNow(), 600);
     }
@@ -499,7 +728,7 @@
         await setDoc(doc(db, "beaton_expert_drafts", currentUser.uid), {
           uid: currentUser.uid,
           email: currentUser.email,
-          profile: userProfile || null,
+          profile: buildProfileSnapshot(),
           configVersion: configData.configVersion || 1,
           ratings: draftState.ratings,
           notes: draftState.notes,
@@ -507,16 +736,36 @@
           status: "draft",
           updatedAt: serverTimestamp()
         }, { merge: true });
-        globalSaveStatus.textContent = `Đã lưu tự động lúc ${formatTimeVN(new Date())}`;
+        document.getElementById("save-status").textContent = `Đã lưu lúc ${formatTimeVN(new Date())}`;
       } catch (err) {
         console.error(err);
-        globalSaveStatus.textContent = "Lỗi lưu tự động";
-        showToast("Không thể lưu tự động lên hệ thống. Kiểm tra kết nối mạng.", "error");
+        document.getElementById("save-status").textContent = "Lỗi lưu tự động";
+        showToast("Không thể lưu tự động lên hệ thống.", "error");
       }
     }
 
+    function buildProfileSnapshot() {
+      const p = userProfile || {};
+      const fullName = String(p.fullName || p.name || "").trim();
+      const degree = String(p.degree || p.title || "").trim();
+      const specialty = getProfileSpecialty(p);
+      const org = getProfileOrg(p);
+      return {
+        fullName,
+        degree,
+        specialty,
+        org,
+        workplace: org,
+        displayName: formatDisplayName({ fullName, degree })
+      };
+    }
+
     async function loadConfigAndDraft() {
-      const cfgSnap = await getDoc(doc(db, "beaton_meta", "expert_config"));
+      const [cfgSnap, draftSnap] = await Promise.all([
+        getDoc(doc(db, "beaton_meta", "expert_config")),
+        getDoc(doc(db, "beaton_expert_drafts", currentUser.uid))
+      ]);
+
       if (cfgSnap.exists()) {
         configData = { ...configData, ...cfgSnap.data() };
         if (!Array.isArray(configData.items)) configData.items = [];
@@ -524,7 +773,6 @@
         configData.items = [];
       }
 
-      const draftSnap = await getDoc(doc(db, "beaton_expert_drafts", currentUser.uid));
       if (draftSnap.exists()) {
         const d = draftSnap.data();
         draftState = {
@@ -536,103 +784,225 @@
           lastSubmissionId: d.lastSubmissionId || null
         };
         isLockedBySubmission = d.status === "submitted";
-        if (d.updatedAt) {
-          globalSaveStatus.textContent = `Bản lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`;
-        }
+        document.getElementById("save-status").textContent = d.updatedAt
+          ? `Lưu gần nhất: ${formatDateTimeVN(d.updatedAt)}`
+          : "";
       } else {
         draftState = { ratings: {}, notes: {}, itemSavedAt: {}, status: "draft", lastSubmittedAt: null, lastSubmissionId: null };
         isLockedBySubmission = false;
-        globalSaveStatus.textContent = "";
+        document.getElementById("save-status").textContent = "";
       }
 
       renderBanners();
       renderTable();
     }
 
-    async function loadUserProfile() {
-      const snap = await getDoc(doc(db, "beaton_users", currentUser.uid));
-      if (snap.exists()) {
-        userProfile = snap.data();
-      } else {
-        userProfile = null;
-      }
-
-      const complete = userProfile && userProfile.fullName && userProfile.specialty && userProfile.workplace;
-      if (complete) {
-        userDisplayBadge.textContent = formatDisplayName(userProfile);
-      } else {
-        userDisplayBadge.textContent = currentUser.email;
-        openProfileModal(true);
-      }
-    }
-
-    function openProfileModal(mandatory = false) {
-      profileMandatory = mandatory;
-      pfTitle.value = userProfile?.title || "";
-      pfFullName.value = userProfile?.fullName || currentUser?.displayName || "";
-      pfSpecialty.value = userProfile?.specialty || "";
-      pfWorkplace.value = userProfile?.workplace || "";
-      btnCloseProfile.classList.toggle("hidden", mandatory);
-      profileModal.classList.remove("hidden");
-    }
-
-    profileForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fullName = pfFullName.value.trim();
-      const specialty = pfSpecialty.value.trim();
-      const workplace = pfWorkplace.value.trim();
-      if (!fullName || !specialty || !workplace) {
-        showToast("Vui lòng điền đầy đủ các trường bắt buộc.", "error");
-        return;
-      }
+    async function saveProfileDoc({ fullName, degree, specialty, org }) {
       const payload = {
         uid: currentUser.uid,
         email: currentUser.email,
-        title: pfTitle.value.trim(),
         fullName,
+        degree,
         specialty,
-        workplace,
+        org,
+        workplace: org,
+        displayName: formatDisplayName({ fullName, degree }),
         updatedAt: serverTimestamp()
       };
+      await setDoc(doc(db, "beaton_users", currentUser.uid), payload, { merge: true });
+      userProfile = payload;
+      document.getElementById("user-display-name").textContent = payload.displayName || currentUser.email;
+    }
+
+    // Global handlers matching forward.html
+    window.handleGoogleLogin = async () => {
+      const errBox = document.getElementById("login-error");
+      const btn = document.getElementById("google-login-btn");
+      const btnText = document.getElementById("google-login-btn-text");
+      errBox.classList.add("hidden");
+      btn.disabled = true;
+      btnText.textContent = "Đang xác thực...";
       try {
-        await setDoc(doc(db, "beaton_users", currentUser.uid), payload, { merge: true });
-        userProfile = payload;
-        userDisplayBadge.textContent = formatDisplayName(userProfile);
-        profileModal.classList.add("hidden");
-        showToast("Đã cập nhật hồ sơ.", "success");
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error(err);
+        errBox.textContent = err.code === "auth/popup-blocked"
+          ? "Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup rồi thử lại."
+          : "Đăng nhập Google không thành công. Vui lòng thử lại.";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = "Đăng nhập bằng Google";
+      }
+    };
+
+    window.handleLogout = async () => {
+      clearTimeout(saveTimer);
+      await signOut(auth);
+    };
+
+    window.handleProfileSetupSubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("setup-error");
+      const btn = document.getElementById("setup-submit-btn");
+      errBox.classList.add("hidden");
+      const fullName = document.getElementById("setup-name").value.trim();
+      if (!fullName) {
+        errBox.textContent = "Vui lòng nhập Họ và tên.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await saveProfileDoc({
+          fullName,
+          degree: document.getElementById("setup-degree").value.trim(),
+          specialty: document.getElementById("setup-specialty").value.trim(),
+          org: document.getElementById("setup-org").value.trim()
+        });
+        document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(currentUser.email));
+        showScreen("workspace-wrapper");
+        await loadConfigAndDraft();
+        showToast("Đã lưu thông tin chuyên gia.", "success");
+      } catch (err) {
+        console.error(err);
+        errBox.textContent = "Không thể lưu thông tin. Vui lòng thử lại.";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.openProfileEditModal = () => {
+      document.getElementById("edit-profile-error").classList.add("hidden");
+      document.getElementById("edit-profile-name").value = userProfile?.fullName || userProfile?.name || currentUser?.displayName || "";
+      document.getElementById("edit-profile-degree").value = normalizeDegreeOption(userProfile?.degree || userProfile?.title || "");
+      document.getElementById("edit-profile-specialty").value = getProfileSpecialty(userProfile);
+      document.getElementById("edit-profile-org").value = getProfileOrg(userProfile);
+      document.getElementById("edit-profile-email").value = currentUser?.email || "";
+      openModal("profile-edit-modal");
+    };
+
+    window.handleProfileEditSubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("edit-profile-error");
+      const btn = document.getElementById("edit-profile-submit-btn");
+      errBox.classList.add("hidden");
+      const fullName = document.getElementById("edit-profile-name").value.trim();
+      if (!fullName) {
+        errBox.textContent = "Vui lòng nhập Họ và tên.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await saveProfileDoc({
+          fullName,
+          degree: document.getElementById("edit-profile-degree").value.trim(),
+          specialty: document.getElementById("edit-profile-specialty").value.trim(),
+          org: document.getElementById("edit-profile-org").value.trim()
+        });
+        closeModal("profile-edit-modal");
+        showToast("Đã cập nhật thông tin cá nhân.", "success");
         if (!isReadOnly()) scheduleDraftSave();
       } catch (err) {
         console.error(err);
-        showToast("Không thể lưu hồ sơ.", "error");
+        errBox.textContent = "Không thể lưu thông tin. Vui lòng thử lại.";
+        errBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
       }
-    });
+    };
 
-    btnCloseProfile.addEventListener("click", () => {
-      if (!profileMandatory) profileModal.classList.add("hidden");
-    });
+    window.openOriginalPreviewModal = () => {
+      const items = configData.items || [];
+      const body = document.getElementById("original-preview-modal-body");
+      if (!items.length) {
+        body.innerHTML = `<p class="text-sm text-slate-600 text-center py-6">Chưa có mục nào được công bố.</p>`;
+      } else {
+        body.innerHTML = `
+          <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
+            <table class="beaton-table" style="min-width: 640px;">
+              <thead>
+                <tr>
+                  <th style="width: 64px;">STT</th>
+                  <th>TIẾNG ANH</th>
+                  <th>TIẾNG VIỆT</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items.map((it, i) => `
+                  <tr>
+                    <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
+                    <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(it.en)}</td>
+                    <td class="text-sm font-medium text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+      openModal("original-preview-modal");
+    };
 
-    document.getElementById("btnEditProfile").addEventListener("click", () => openProfileModal(false));
+    window.openSubmittedPreviewModal = () => {
+      const items = configData.items || [];
+      document.getElementById("submitted-preview-modal-title").textContent =
+        `Bản đánh giá đã gửi — ${formatDisplayName(userProfile) || currentUser?.email || ""}`;
+      const body = document.getElementById("submitted-preview-modal-body");
+      body.innerHTML = `
+        <div class="bg-white rounded-2xl border border-sky-200 overflow-hidden shadow-sm">
+          <table class="beaton-table" style="min-width: 780px;">
+            <thead>
+              <tr>
+                <th style="width: 56px;">STT</th>
+                <th>TIẾNG ANH / TIẾNG VIỆT</th>
+                <th>NN</th>
+                <th>TN</th>
+                <th>TrN</th>
+                <th>KN</th>
+                <th>Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map((it, i) => {
+                const r = draftState.ratings[it.id] || {};
+                const note = draftState.notes[it.id] || "";
+                return `
+                  <tr>
+                    <td class="text-center text-sm font-bold text-sky-950">${i + 1}</td>
+                    <td class="text-sm">
+                      <div class="text-slate-600 mb-1 whitespace-pre-wrap">${escapeHtml(it.en)}</div>
+                      <div class="font-semibold text-sky-950 whitespace-pre-wrap">${escapeHtml(it.vi)}</div>
+                    </td>
+                    <td class="text-center text-sm font-bold">${r.semantic || "—"}</td>
+                    <td class="text-center text-sm font-bold">${r.idiomatic || "—"}</td>
+                    <td class="text-center text-sm font-bold">${r.experiential || "—"}</td>
+                    <td class="text-center text-sm font-bold">${r.conceptual || "—"}</td>
+                    <td class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(note)}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      openModal("submitted-preview-modal");
+    };
 
-    document.querySelectorAll(".filter-btn").forEach(btn => {
-      btn.addEventListener("click", () => setFilter(btn.dataset.filter));
-    });
-
-    btnUnlockRevise.addEventListener("click", async () => {
+    window.handleUnlockRevise = async () => {
       isLockedBySubmission = false;
       draftState.status = "draft";
       renderBanners();
       renderTable();
       await persistDraftNow();
-      showToast("Đã mở khóa để chỉnh sửa. Bản đã gửi trước đó vẫn được lưu nguyên vẹn.", "info");
-    });
+      showToast("Đã mở khóa chỉnh sửa. Bản đã gửi trước đó vẫn được lưu nguyên vẹn.", "info");
+    };
 
-    btnSubmitEval.addEventListener("click", () => {
+    window.handleSubmitClick = () => {
       const items = configData.items || [];
       if (!items.length) return;
-      if (!userProfile || !userProfile.fullName || !userProfile.specialty || !userProfile.workplace) {
-        openProfileModal(true);
-        return;
-      }
       const missingIndices = items
         .map((it, idx) => (isItemComplete(it.id) ? null : idx + 1))
         .filter(n => n !== null);
@@ -640,90 +1010,70 @@
       if (missingIndices.length > 0) {
         showToast(`Chưa chấm đủ ở ${missingIndices.length} mục: ${missingIndices.join(", ")}`, "error");
         setFilter("incomplete");
-        const firstMissingItem = items[missingIndices[0] - 1];
-        const row = document.getElementById(`item-row-${firstMissingItem.id}`);
+        const firstMissing = items[missingIndices[0] - 1];
+        const row = document.getElementById(`item-row-${firstMissing.id}`);
         if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 
       const lowCount = items.filter(it => itemHasLowScore(it.id)).length;
-      confirmSubmitText.textContent =
-        `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục` +
-        (lowCount ? ` (có ${lowCount} mục có tiêu chí ≤ 2 điểm)` : "") +
-        `. Sau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`;
-      confirmSubmitModal.classList.remove("hidden");
-    });
+      showConfirm({
+        title: "Xác nhận gửi đánh giá",
+        message: `Thầy/Cô đã hoàn thành ${items.length}/${items.length} mục${lowCount ? ` (có ${lowCount} mục chứa tiêu chí ≤ 2 điểm)` : ""}.\nSau khi gửi, bản đánh giá này sẽ được lưu vĩnh viễn vào lịch sử hệ thống.`,
+        okText: "Xác nhận gửi",
+        onConfirm: async () => {
+          clearTimeout(saveTimer);
+          const profileSnap = buildProfileSnapshot();
+          const itemsSnapshot = items.map((it, idx) => ({
+            id: it.id,
+            stt: idx + 1,
+            en: it.en,
+            vi: it.vi
+          }));
 
-    document.getElementById("btnCancelSubmit").addEventListener("click", () => {
-      confirmSubmitModal.classList.add("hidden");
-    });
+          const submissionPayload = {
+            uid: currentUser.uid,
+            email: currentUser.email,
+            profile: profileSnap,
+            projectTitle: configData.title || "",
+            version: configData.version || "",
+            configVersion: configData.configVersion || 1,
+            itemCount: itemsSnapshot.length,
+            itemsSnapshot,
+            ratings: draftState.ratings,
+            notes: draftState.notes,
+            submittedAt: serverTimestamp()
+          };
 
-    document.getElementById("btnConfirmSubmit").addEventListener("click", async () => {
-      const btn = document.getElementById("btnConfirmSubmit");
-      btn.disabled = true;
-      try {
-        clearTimeout(saveTimer);
-        const itemsSnapshot = (configData.items || []).map((it, idx) => ({
-          id: it.id,
-          stt: idx + 1,
-          en: it.en,
-          vi: it.vi
-        }));
+          const docRef = await addDoc(collection(db, "beaton_expert_history"), submissionPayload);
+          await setDoc(doc(db, "beaton_expert_drafts", currentUser.uid), {
+            uid: currentUser.uid,
+            email: currentUser.email,
+            profile: profileSnap,
+            configVersion: configData.configVersion || 1,
+            ratings: draftState.ratings,
+            notes: draftState.notes,
+            itemSavedAt: draftState.itemSavedAt,
+            status: "submitted",
+            lastSubmissionId: docRef.id,
+            lastSubmittedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          }, { merge: true });
 
-        const submissionPayload = {
-          uid: currentUser.uid,
-          email: currentUser.email,
-          profile: {
-            title: userProfile.title || "",
-            fullName: userProfile.fullName,
-            specialty: userProfile.specialty,
-            workplace: userProfile.workplace,
-            displayName: formatDisplayName(userProfile)
-          },
-          projectTitle: configData.title || "",
-          version: configData.version || "",
-          configVersion: configData.configVersion || 1,
-          itemCount: itemsSnapshot.length,
-          itemsSnapshot,
-          ratings: draftState.ratings,
-          notes: draftState.notes,
-          submittedAt: serverTimestamp()
-        };
+          draftState.status = "submitted";
+          draftState.lastSubmissionId = docRef.id;
+          draftState.lastSubmittedAt = new Date();
+          isLockedBySubmission = true;
 
-        const docRef = await addDoc(collection(db, "beaton_expert_history"), submissionPayload);
-        await setDoc(doc(db, "beaton_expert_drafts", currentUser.uid), {
-          uid: currentUser.uid,
-          email: currentUser.email,
-          profile: submissionPayload.profile,
-          configVersion: configData.configVersion || 1,
-          ratings: draftState.ratings,
-          notes: draftState.notes,
-          itemSavedAt: draftState.itemSavedAt,
-          status: "submitted",
-          lastSubmissionId: docRef.id,
-          lastSubmittedAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        }, { merge: true });
+          renderBanners();
+          renderTable();
+          document.getElementById("save-status").textContent = `Đã nộp lúc ${formatTimeVN(new Date())}`;
+          showToast("Đã gửi đánh giá thành công!", "success");
+        }
+      });
+    };
 
-        draftState.status = "submitted";
-        draftState.lastSubmissionId = docRef.id;
-        draftState.lastSubmittedAt = new Date();
-        isLockedBySubmission = true;
-
-        confirmSubmitModal.classList.add("hidden");
-        renderBanners();
-        renderTable();
-        globalSaveStatus.textContent = `Đã nộp lúc ${formatTimeVN(new Date())}`;
-        showToast("Đã gửi đánh giá thành công!", "success");
-      } catch (err) {
-        console.error(err);
-        showToast("Gửi đánh giá thất bại. Vui lòng thử lại.", "error");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-
-    document.getElementById("btnExportMyExcel").addEventListener("click", () => {
+    window.exportMyExcel = () => {
       const items = configData.items || [];
       if (!items.length) {
         showToast("Chưa có dữ liệu mục để xuất.", "error");
@@ -749,43 +1099,48 @@
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "DanhGia");
-      const safeName = (userProfile ? formatDisplayName(userProfile) : currentUser.email)
+      const safeName = (formatDisplayName(userProfile) || currentUser?.email || "ChuyenGia")
         .replace(/[^a-zA-Z0-9\u00C0-\u024F\u1EA0-\u1EF9 ]/g, "")
         .trim()
         .replace(/\s+/g, "_");
       XLSX.writeFile(wb, `DanhGiaChuyenGia_${safeName}_${todayISO()}.xlsx`);
-    });
+    };
 
-    btnGoogleSignIn.addEventListener("click", async () => {
-      loginError.classList.add("hidden");
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
-        console.error(err);
-        loginError.textContent = err.code === "auth/popup-blocked"
-          ? "Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup rồi thử lại."
-          : "Đăng nhập Google không thành công. Vui lòng thử lại.";
-        loginError.classList.remove("hidden");
-      }
-    });
-
-    document.getElementById("btnSignOut").addEventListener("click", async () => {
-      clearTimeout(saveTimer);
-      await signOut(auth);
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => setFilter(btn.dataset.filter));
     });
 
     onAuthStateChanged(auth, async (user) => {
       currentUser = user;
       if (!user) {
-        appView.classList.add("hidden");
-        loginView.classList.remove("hidden");
+        showScreen("login-screen");
         return;
       }
-      loginView.classList.add("hidden");
-      appView.classList.remove("hidden");
-      linkCoordinator.classList.toggle("hidden", !isCoordinatorEmail(user.email));
-      await loadUserProfile();
-      await loadConfigAndDraft();
+      showScreen("loading-screen");
+      try {
+        const snap = await getDoc(doc(db, "beaton_users", user.uid));
+        userProfile = snap.exists() ? snap.data() : null;
+        const fullName = String(userProfile?.fullName || userProfile?.name || "").trim();
+
+        if (!fullName) {
+          document.getElementById("setup-name").value = user.displayName || "";
+          document.getElementById("setup-degree").value = normalizeDegreeOption(userProfile?.degree || userProfile?.title || "");
+          document.getElementById("setup-specialty").value = getProfileSpecialty(userProfile);
+          document.getElementById("setup-org").value = getProfileOrg(userProfile);
+          document.getElementById("setup-email").value = user.email || "";
+          showScreen("profile-setup-screen");
+          return;
+        }
+
+        document.getElementById("user-display-name").textContent = formatDisplayName(userProfile) || user.email;
+        document.getElementById("link-coordinator").classList.toggle("hidden", !isCoordinatorEmail(user.email));
+        showScreen("workspace-wrapper");
+        await loadConfigAndDraft();
+      } catch (err) {
+        console.error(err);
+        showToast("Không thể tải dữ liệu tài khoản.", "error");
+        showScreen("login-screen");
+      }
     });
   </script>
 </body>
