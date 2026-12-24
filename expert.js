@@ -1132,13 +1132,14 @@ function scheduleAutoSave() {
 }
 
 function updateRowVisualState(sectionKey, itemId) {
+  const safeId = itemIdSafe(itemId);
   const entry = getEvalEntry(sectionKey, itemId);
   const status = getItemEvalStatus(sectionKey, itemId);
   const scoreNum = Number(entry.score || 0);
   const rubric = getRubricItem(scoreNum);
 
   // 1. Cập nhật màu số STT
-  const numEl = document.getElementById(`row-num-${itemId}`);
+  const numEl = document.getElementById(`row-num-${safeId}`);
   if (numEl) {
     if (status === 'complete') numEl.className = 'text-xs font-bold text-emerald-700';
     else if (status === 'needs_comment') numEl.className = 'text-xs font-bold text-rose-600';
@@ -1147,30 +1148,30 @@ function updateRowVisualState(sectionKey, itemId) {
 
   // 2. Cập nhật trạng thái 4 nút điểm 1–4
   SCORE_RUBRIC.forEach(r => {
-    const btn = document.getElementById(`score-btn-${itemId}-${r.score}`);
+    const btn = document.getElementById(`score-btn-${safeId}-${r.score}`);
     if (!btn) return;
     const isActive = scoreNum === r.score;
-    btn.className = `w-9 h-9 rounded-lg border text-sm font-bold transition flex items-center justify-center ${
+    btn.className = `w-8 h-8 rounded-lg border text-sm font-bold transition flex items-center justify-center ${
       isActive ? r.activeClass : r.idleClass
     }`;
     btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
   });
 
-  // 3. Cập nhật nhãn mức độ dưới 4 nút điểm
-  const labelEl = document.getElementById(`score-level-label-${itemId}`);
+  // 3. Cập nhật nhãn mức độ dưới 4 nút điểm (chỉ hiện khi đã chọn điểm)
+  const labelEl = document.getElementById(`score-level-label-${safeId}`);
   if (labelEl) {
     if (rubric) {
       labelEl.className = `inline-block mt-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border ${rubric.badgeClass}`;
       labelEl.textContent = rubric.level;
     } else {
-      labelEl.className = 'inline-block mt-1.5 text-[11px] font-medium text-slate-400';
-      labelEl.textContent = 'Chưa chấm điểm';
+      labelEl.className = 'hidden';
+      labelEl.textContent = '';
     }
   }
 
-  // 4. Cập nhật viền ô góp ý & thông báo bắt buộc góp ý (điểm 1–3)
-  const commentCell = document.getElementById(`comment-cell-${itemId}`);
-  const reqNotice = document.getElementById(`comment-required-notice-${itemId}`);
+  // 4. Cập nhật viền ô góp ý & nhắc nhở bắt buộc góp ý (điểm 1–3)
+  const commentCell = document.getElementById(`comment-cell-${safeId}`);
+  const reqNotice = document.getElementById(`comment-required-notice-${safeId}`);
   if (commentCell) {
     if (status === 'needs_comment') {
       commentCell.classList.add('bg-rose-50/70', 'ring-2', 'ring-inset', 'ring-rose-300');
@@ -1250,7 +1251,7 @@ function selectScore(itemId, scoreVal) {
   if (nextScore >= 1 && nextScore <= 3) {
     const entry = getEvalEntry(sec, itemId);
     if (!String(entry.comment || '').trim()) {
-      const ta = document.getElementById(`comment-input-${itemId}`);
+      const ta = document.getElementById(`comment-input-${itemIdSafe(itemId)}`);
       if (ta) ta.focus();
     }
   }
@@ -1381,7 +1382,7 @@ function confirmSubmitEvaluation() {
   }
 
   const sec = state.activeSection;
-  const secLabel = sec === 'forward' ? 'Phần Dịch xuôi' : 'Phần Dịch ngược';
+  const secLabel = sec === 'forward' ? 'Dịch xuôi' : 'Dịch ngược';
   const orderedIds = getOrderedItemIds();
   const unscoredList = [];
   const missingCommentList = [];
@@ -1408,16 +1409,17 @@ function confirmSubmitEvaluation() {
     // Chuyển bộ lọc về "Tất cả" nếu mục lỗi đang bị ẩn rồi cuộn tới mục lỗi đầu tiên
     const firstIssue = missingCommentList[0] || unscoredList[0];
     if (firstIssue) {
+      const firstSafeId = itemIdSafe(firstIssue.id);
       const focusFirstIssue = () => {
-        const rowEl = document.getElementById(`eval-row-${firstIssue.id}`);
+        const rowEl = document.getElementById(`eval-row-${firstSafeId}`);
         if (rowEl) rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         if (missingCommentList.length > 0) {
-          const ta = document.getElementById(`comment-input-${firstIssue.id}`);
+          const ta = document.getElementById(`comment-input-${firstSafeId}`);
           if (ta) setTimeout(() => ta.focus(), 250);
         }
       };
 
-      if (!document.getElementById(`eval-row-${firstIssue.id}`)) {
+      if (!document.getElementById(`eval-row-${firstSafeId}`)) {
         state.filterMode = 'ALL';
         renderExpertPage();
         setTimeout(focusFirstIssue, 100);
@@ -1428,20 +1430,15 @@ function confirmSubmitEvaluation() {
     return;
   }
 
-  // Tính điểm trung bình nhanh để hiển thị trong hộp thoại xác nhận
   let sumScore = 0;
-  let countHigh = 0;
   orderedIds.forEach(id => {
-    const sc = Number(getEvalEntry(sec, id).score || 0);
-    sumScore += sc;
-    if (sc >= 3) countHigh += 1;
+    sumScore += Number(getEvalEntry(sec, id).score || 0);
   });
   const avgScore = (sumScore / orderedIds.length).toFixed(2);
-  const agreeRate = Math.round((countHigh / orderedIds.length) * 100);
 
   openConfirmDialog(
-    `Xác nhận gửi đánh giá — ${secLabel}`,
-    `Bạn đã hoàn thành đánh giá đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho ${secLabel}.\n• Điểm trung bình: ${avgScore}/4\n• Tỷ lệ mục đạt mức Phù hợp trở lên (3–4 điểm): ${countHigh}/${orderedIds.length} (${agreeRate}%)\n\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
+    `Xác nhận gửi đánh giá (${secLabel})`,
+    `Bạn đã hoàn thành đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho phần ${secLabel}.\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
     async () => {
       try {
         clearTimeout(autoSaveTimer);
@@ -1555,7 +1552,7 @@ function renderSectionSubmissionBadge(sectionKey) {
     const latestTime = formatSavedTime(list[0].serverTimestamp || list[0].submittedAt);
     return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Đã gửi ${list.length} bản (mới nhất: ${latestTime})</span>`;
   }
-  return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Chưa gửi đánh giá</span>`;
+  return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Chưa gửi cho Điều phối viên</span>`;
 }
 
 function renderRubricGuideCard() {
@@ -1564,44 +1561,36 @@ function renderRubricGuideCard() {
       <button
         type="button"
         onclick="toggleGuidePanel()"
-        class="w-full px-5 py-3.5 bg-sky-100/70 hover:bg-sky-100 text-left flex flex-wrap items-center justify-between gap-2 transition"
+        class="w-full px-5 py-3 bg-sky-100/80 hover:bg-sky-100 text-left flex items-center justify-between gap-2 transition"
       >
-        <div class="flex items-center gap-2">
-          <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-sky-500 text-white text-xs font-bold">i</span>
-          <h3 class="text-sm sm:text-base font-bold text-sky-950">Hướng dẫn thang điểm đánh giá mức độ phù hợp (1 – 4 điểm)</h3>
-        </div>
+        <h3 class="text-sm font-bold text-sky-950 uppercase tracking-wider">Hướng dẫn đánh giá (1 – 4 điểm)</h3>
         <span class="text-xs font-semibold text-sky-800">
-          ${state.guideOpen ? 'Thu gọn ▲' : 'Mở hướng dẫn ▼'}
+          ${state.guideOpen ? 'Thu gọn ▲' : 'Mở rộng ▼'}
         </span>
       </button>
 
       ${state.guideOpen ? `
-        <div class="p-4 sm:p-5 space-y-3">
-          <div class="overflow-x-auto rounded-xl border border-sky-200">
-            <table class="w-full border-collapse text-sm">
-              <thead>
-                <tr class="bg-sky-50 text-sky-950 border-b border-sky-200 text-xs sm:text-sm font-bold">
-                  <th class="border-r border-sky-200 px-3 py-2.5 text-center align-middle w-20">Điểm</th>
-                  <th class="border-r border-sky-200 px-4 py-2.5 text-left align-middle w-44">Mức độ</th>
-                  <th class="px-4 py-2.5 text-left align-middle">Ý nghĩa</th>
+        <div class="overflow-x-auto border-t border-sky-200">
+          <table class="w-full border-collapse text-sm">
+            <thead>
+              <tr class="bg-sky-50/70 text-sky-950 border-b border-sky-200 text-xs font-bold uppercase tracking-wider">
+                <th class="border-r border-sky-200 px-3 py-2.5 text-center align-middle w-20">Điểm</th>
+                <th class="border-r border-sky-200 px-4 py-2.5 text-left align-middle w-40">Mức độ</th>
+                <th class="px-4 py-2.5 text-left align-middle">Ý nghĩa</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-sky-100">
+              ${SCORE_RUBRIC.map(r => `
+                <tr class="hover:bg-sky-50/40">
+                  <td class="border-r border-sky-200 px-3 py-2 text-center align-middle font-bold text-sky-950">${r.score}</td>
+                  <td class="border-r border-sky-200 px-4 py-2 text-left align-middle font-semibold text-sky-950">${escapeHtml(r.level)}</td>
+                  <td class="px-4 py-2 text-left align-middle text-slate-700 leading-relaxed">${escapeHtml(r.meaning)}</td>
                 </tr>
-              </thead>
-              <tbody class="divide-y divide-sky-100">
-                ${SCORE_RUBRIC.map(r => `
-                  <tr class="hover:bg-sky-50/40">
-                    <td class="border-r border-sky-200 px-3 py-2.5 text-center align-middle">
-                      <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg border font-bold text-sm ${r.badgeClass}">${r.score}</span>
-                    </td>
-                    <td class="border-r border-sky-200 px-4 py-2.5 text-left align-middle font-bold text-sky-950">${escapeHtml(r.level)}</td>
-                    <td class="px-4 py-2.5 text-left align-middle text-slate-700 leading-relaxed">${escapeHtml(r.meaning)}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-sky-900 bg-amber-50/80 border border-amber-200 rounded-xl px-4 py-2.5">
-            <span class="font-bold text-amber-900">Quy định góp ý:</span>
-            <span>Các mục đánh giá từ <strong>1 đến 3 điểm bắt buộc phải điền Góp ý chỉnh sửa</strong>; mục đánh giá <strong>4 điểm (Rất phù hợp) không cần góp ý</strong>.</span>
+              `).join('')}
+            </tbody>
+          </table>
+          <div class="px-4 py-2 bg-sky-50/40 border-t border-sky-100 text-xs text-slate-600">
+            Điểm <strong>1–3</strong> bắt buộc điền góp ý chỉnh sửa; điểm <strong>4</strong> không cần góp ý.
           </div>
         </div>
       ` : ''}
@@ -1614,7 +1603,6 @@ function renderExpertPage() {
   if (!main || !state.currentUser) return;
 
   const sec = state.activeSection;
-  const secLabel = sec === 'forward' ? 'Phần Dịch xuôi' : 'Phần Dịch ngược';
   const orderedIds = getOrderedItemIds();
   const fwdProg = calcSectionProgress('forward');
   const backProg = calcSectionProgress('back');
@@ -1635,7 +1623,7 @@ function renderExpertPage() {
     if (sec === 'forward' && forwardSources.length > 1) {
       return `
         <div class="flex items-center gap-2 text-xs">
-          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch xuôi:</label>
+          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch:</label>
           <select id="source-version-select" onchange="changeSourceVersion('forward', this.value)" class="px-3 py-1.5 rounded-xl border border-sky-200 bg-white text-sky-950 font-medium focus:ring-2 focus:ring-sky-400 outline-none">
             ${forwardSources.map(s => `<option value="${escapeAttr(s.key)}" ${activeForwardSource && activeForwardSource.key === s.key ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
@@ -1645,7 +1633,7 @@ function renderExpertPage() {
     if (sec === 'back' && backSources.length > 1) {
       return `
         <div class="flex items-center gap-2 text-xs">
-          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch ngược:</label>
+          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch:</label>
           <select id="source-version-select" onchange="changeSourceVersion('back', this.value)" class="px-3 py-1.5 rounded-xl border border-sky-200 bg-white text-sky-950 font-medium focus:ring-2 focus:ring-sky-400 outline-none">
             ${backSources.map(s => `<option value="${escapeAttr(s.key)}" ${activeBackSource && activeBackSource.key === s.key ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
@@ -1656,6 +1644,7 @@ function renderExpertPage() {
   })();
 
   const rowsHtml = filteredIds.map(id => {
+    const safeId = itemIdSafe(id);
     const stt = orderedIds.indexOf(id) + 1;
     const texts = getRowTexts(sec, id);
     const entry = getEvalEntry(sec, id);
@@ -1672,35 +1661,35 @@ function renderExpertPage() {
 
     const englishHtml = texts.english
       ? escapeHtml(texts.english)
-      : '<span class="italic text-slate-400">Chưa có nội dung tiếng Anh</span>';
+      : '<span class="text-slate-400">—</span>';
 
     const vietnameseHtml = texts.vietnamese
       ? escapeHtml(texts.vietnamese)
-      : '<span class="italic text-slate-400">Chưa có bản dịch tiếng Việt</span>';
+      : '<span class="text-slate-400">—</span>';
 
     return `
-      <tr id="eval-row-${itemIdSafe(id)}" class="border-b border-sky-200 hover:bg-sky-50/30 transition">
+      <tr id="eval-row-${safeId}" class="border-b border-sky-200 hover:bg-sky-50/30 transition">
         <td class="border-r border-sky-200 px-2 py-2.5 text-center align-middle w-14 bg-sky-50/40 select-none">
-          <span id="row-num-${itemIdSafe(id)}" class="text-xs font-bold ${numColorClass}">${stt}</span>
+          <span id="row-num-${safeId}" class="text-xs font-bold ${numColorClass}">${stt}</span>
         </td>
 
-        <td class="border-r border-sky-200 px-3.5 py-2.5 text-left align-middle w-[26%] bg-sky-50/20 text-sm sm:text-base leading-relaxed text-sky-950 whitespace-pre-wrap">${englishHtml}</td>
+        <td class="border-r border-sky-200 px-3.5 py-2.5 text-left align-middle w-[25%] bg-sky-50/20 text-sm sm:text-base leading-relaxed text-sky-950 whitespace-pre-wrap">${englishHtml}</td>
 
-        <td class="border-r border-sky-200 px-3.5 py-2.5 text-left align-middle w-[26%] bg-white text-sm sm:text-base leading-relaxed text-sky-950 whitespace-pre-wrap">${vietnameseHtml}</td>
+        <td class="border-r border-sky-200 px-3.5 py-2.5 text-left align-middle w-[25%] bg-white text-sm sm:text-base leading-relaxed text-sky-950 whitespace-pre-wrap">${vietnameseHtml}</td>
 
-        <td class="border-r border-sky-200 px-2.5 py-2.5 text-center align-middle w-[20%] bg-white">
+        <td class="border-r border-sky-200 px-2.5 py-2.5 text-center align-middle w-[21%] bg-white">
           <div class="flex items-center justify-center gap-1.5">
             ${SCORE_RUBRIC.map(r => {
               const isActive = scoreNum === r.score;
               return `
                 <button
-                  id="score-btn-${itemIdSafe(id)}-${r.score}"
+                  id="score-btn-${safeId}-${r.score}"
                   type="button"
-                  title="Điểm ${r.score}: ${escapeAttr(r.level)} — ${escapeAttr(r.meaning)}"
+                  title="${r.score} - ${escapeAttr(r.level)}"
                   aria-label="Mục ${stt} - Điểm ${r.score} (${escapeAttr(r.level)})"
                   aria-pressed="${isActive ? 'true' : 'false'}"
                   onclick="selectScore('${escapeAttr(id)}', ${r.score})"
-                  class="w-9 h-9 rounded-lg border text-sm font-bold transition flex items-center justify-center ${
+                  class="w-8 h-8 rounded-lg border text-sm font-bold transition flex items-center justify-center ${
                     isActive ? r.activeClass : r.idleClass
                   }"
                 >
@@ -1710,34 +1699,34 @@ function renderExpertPage() {
             }).join('')}
           </div>
           <div>
-            <span id="score-level-label-${itemIdSafe(id)}" class="${
+            <span id="score-level-label-${safeId}" class="${
               rubric
                 ? `inline-block mt-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border ${rubric.badgeClass}`
-                : 'inline-block mt-1.5 text-[11px] font-medium text-slate-400'
+                : 'hidden'
             }">
-              ${rubric ? escapeHtml(rubric.level) : 'Chưa chấm điểm'}
+              ${rubric ? escapeHtml(rubric.level) : ''}
             </span>
           </div>
         </td>
 
         <td
-          id="comment-cell-${itemIdSafe(id)}"
+          id="comment-cell-${safeId}"
           onclick="focusCellTextarea(this)"
           class="px-3 py-2 text-left align-middle cursor-text transition focus-within:ring-2 focus-within:ring-inset focus-within:ring-sky-400 ${
             status === 'needs_comment' ? 'bg-rose-50/70 ring-2 ring-inset ring-rose-300' : 'bg-white'
           }"
         >
-          <div id="comment-required-notice-${itemIdSafe(id)}" class="${status === 'needs_comment' ? '' : 'hidden'} mb-1 text-xs font-semibold text-rose-600">
-            * Bắt buộc nhập góp ý (điểm 1–3)
+          <div id="comment-required-notice-${safeId}" class="${status === 'needs_comment' ? '' : 'hidden'} mb-1 text-xs font-semibold text-rose-600">
+            * Bắt buộc góp ý
           </div>
           <textarea
-            id="comment-input-${itemIdSafe(id)}"
+            id="comment-input-${safeId}"
             rows="1"
             aria-label="Góp ý chỉnh sửa mục ${stt}"
             data-bind-eval="${sec}:${escapeAttr(id)}"
             oninput="updateComment('${escapeAttr(id)}', this.value); autoResizeTextarea(this)"
             onblur="flushAutoSaveEvaluations()"
-            class="block w-full bg-transparent text-left text-sm sm:text-base leading-relaxed text-slate-800 outline-none resize-none overflow-hidden"
+            class="block w-full bg-transparent text-left text-sm sm:text-base leading-relaxed text-slate-700 outline-none resize-none overflow-hidden"
           >${escapeHtml(entry.comment || '')}</textarea>
         </td>
       </tr>
@@ -1749,22 +1738,21 @@ function renderExpertPage() {
       <!-- Bảng hướng dẫn thang điểm 1–4 -->
       ${renderRubricGuideCard()}
 
-      <!-- Thanh chọn phần đánh giá (Dịch xuôi / Dịch ngược) & công cụ -->
-      <div class="bg-white rounded-2xl p-4 sm:px-5 border border-sky-100 shadow-sm space-y-3">
+      <!-- Thanh công cụ đồng bộ với trang Dịch xuôi -->
+      <div class="bg-white rounded-2xl px-5 py-3.5 border border-sky-100 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <!-- 2 Tab: Phần Dịch xuôi & Phần Dịch ngược -->
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onclick="switchSection('forward')"
-              class="px-4 py-2 text-sm font-bold rounded-xl border transition flex items-center gap-2 ${
+              class="px-3.5 py-1.5 text-sm font-bold rounded-xl border transition flex items-center gap-1.5 ${
                 sec === 'forward'
                   ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
                   : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
               }"
             >
-              <span>1. Đánh giá Dịch xuôi</span>
-              <span id="tab-count-forward" class="px-2 py-0.5 text-xs rounded-full ${
+              <span>Dịch xuôi</span>
+              <span id="tab-count-forward" class="px-1.5 py-0.5 text-xs rounded-md ${
                 sec === 'forward' ? 'bg-white/20 text-white' : 'bg-white text-sky-800 border border-sky-200'
               }">${fwdProg.completed}/${fwdProg.total}</span>
             </button>
@@ -1772,26 +1760,34 @@ function renderExpertPage() {
             <button
               type="button"
               onclick="switchSection('back')"
-              class="px-4 py-2 text-sm font-bold rounded-xl border transition flex items-center gap-2 ${
+              class="px-3.5 py-1.5 text-sm font-bold rounded-xl border transition flex items-center gap-1.5 ${
                 sec === 'back'
                   ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
                   : 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100'
               }"
             >
-              <span>2. Đánh giá Dịch ngược</span>
-              <span id="tab-count-back" class="px-2 py-0.5 text-xs rounded-full ${
+              <span>Dịch ngược</span>
+              <span id="tab-count-back" class="px-1.5 py-0.5 text-xs rounded-md ${
                 sec === 'back' ? 'bg-white/20 text-white' : 'bg-white text-sky-800 border border-sky-200'
               }">${backProg.completed}/${backProg.total}</span>
             </button>
+
+            <span id="section-progress-badge" class="px-2.5 py-0.5 text-sm font-bold rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+              ${curProg.completed}/${curProg.total} (${curProg.percent}%)
+            </span>
+            <span id="auto-save-status" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>Đã tự động lưu</span>
+            </span>
+            ${renderSectionSubmissionBadge(sec)}
           </div>
 
-          <!-- Nút hành động -->
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <button type="button" onclick="openOriginalPreviewModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 shadow-sm transition">
               Xem bản gốc
             </button>
             <button type="button" onclick="openSubmittedModal()" class="px-3.5 py-2 text-sm font-semibold rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-sm transition">
-              Xem đánh giá đã gửi (${state.mySubmittedEvaluations.length})
+              Xem bản đã gửi
             </button>
             <button
               id="btn-submit-evaluation"
@@ -1802,29 +1798,15 @@ function renderExpertPage() {
                 isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
               }"
             >
-              ${hasSubmittedThisPart ? `Gửi lại (${secLabel})` : `Gửi đánh giá (${secLabel})`}
+              ${hasSubmittedThisPart ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
             </button>
           </div>
         </div>
 
-        <!-- Dòng trạng thái tiến độ & bộ chọn nguồn bản dịch -->
-        <div class="pt-3 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2.5">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-bold text-sky-950">${secLabel}:</span>
-            <span id="section-progress-badge" class="px-2.5 py-0.5 text-xs sm:text-sm font-bold rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-              ${curProg.completed}/${curProg.total} (${curProg.percent}%)
-            </span>
-            <span id="auto-save-status" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>Đã tự động lưu</span>
-            </span>
-            ${renderSectionSubmissionBadge(sec)}
-          </div>
-          ${sourceSelectorHtml}
-        </div>
+        ${sourceSelectorHtml ? `<div class="pt-2.5 border-t border-sky-100 flex justify-end">${sourceSelectorHtml}</div>` : ''}
       </div>
 
-      <!-- Bộ lọc trạng thái đánh giá -->
+      <!-- Bộ lọc đồng bộ với trang Dịch xuôi -->
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-medium rounded-lg transition ${
           state.filterMode === 'ALL'
@@ -1842,10 +1824,10 @@ function renderExpertPage() {
         </button>
         <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-medium rounded-lg transition ${
           state.filterMode === 'NEEDS_COMMENT'
-            ? 'bg-rose-600 text-white shadow-sm'
-            : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
+            ? 'bg-sky-500 text-white shadow-sm'
+            : 'bg-white border border-sky-200 text-sky-800 hover:bg-sky-50'
         }">
-          Thiếu góp ý điểm 1–3 (<span id="filter-count-needs-comment">${curProg.needsComment}</span>)
+          Thiếu góp ý (<span id="filter-count-needs-comment">${curProg.needsComment}</span>)
         </button>
       </div>
 
@@ -1857,13 +1839,13 @@ function renderExpertPage() {
       ` : `
         <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full border-collapse table-fixed min-w-[960px]">
+            <table class="w-full border-collapse table-fixed min-w-[780px]">
               <thead>
                 <tr class="bg-sky-100/80 text-sky-950 border-b border-sky-200 text-xs sm:text-sm uppercase tracking-wider font-bold">
                   <th class="border-r border-sky-200 px-2 py-3 text-center align-middle w-14">STT</th>
-                  <th class="border-r border-sky-200 px-3.5 py-3 text-left align-middle w-[26%]">TIẾNG ANH</th>
-                  <th class="border-r border-sky-200 px-3.5 py-3 text-left align-middle w-[26%]">TIẾNG VIỆT</th>
-                  <th class="border-r border-sky-200 px-2.5 py-3 text-center align-middle w-[20%]">MỨC ĐỘ PHÙ HỢP</th>
+                  <th class="border-r border-sky-200 px-3.5 py-3 text-left align-middle w-[25%]">TIẾNG ANH</th>
+                  <th class="border-r border-sky-200 px-3.5 py-3 text-left align-middle w-[25%]">TIẾNG VIỆT</th>
+                  <th class="border-r border-sky-200 px-2.5 py-3 text-center align-middle w-[21%]">MỨC ĐỘ PHÙ HỢP</th>
                   <th class="px-3.5 py-3 text-left align-middle">GÓP Ý CHỈNH SỬA</th>
                 </tr>
               </thead>
@@ -1985,8 +1967,7 @@ function renderSubmittedModalContent() {
   if (!list || list.length === 0) {
     bodyEl.innerHTML = `
       <div class="bg-white p-8 rounded-xl border border-sky-200 text-center space-y-2 max-w-2xl mx-auto">
-        <div class="text-base font-bold text-sky-950">Đánh giá Hội đồng chuyên gia</div>
-        <p class="text-sm text-amber-700">Bạn chưa gửi bản đánh giá nào.</p>
+        <p class="text-sm text-amber-700">Bạn chưa gửi bản đánh giá nào cho Điều phối viên.</p>
       </div>
     `;
     return;
@@ -1998,13 +1979,13 @@ function renderSubmittedModalContent() {
   bodyEl.innerHTML = `
     <div class="space-y-4">
       <div class="text-xs font-semibold text-sky-800">
-        Tổng cộng ${totalVersions} bản đánh giá đã gửi (sắp xếp từ mới tới cũ)
+        Tổng cộng ${totalVersions} bản đã gửi (sắp xếp từ mới tới cũ)
       </div>
       ${list.map((sub, vIdx) => {
         const versionNum = totalVersions - vIdx;
         const isLatest = vIdx === 0;
         const displayTime = formatSavedTime(sub.serverTimestamp || sub.submittedAt) || '—';
-        const secLabel = sub.evaluationSectionLabel || (sub.roleKey === 'expert_back' ? 'Phần Dịch ngược' : 'Phần Dịch xuôi');
+        const secLabel = sub.roleKey === 'expert_back' ? 'Dịch ngược' : 'Dịch xuôi';
         const senderName = formatFullNameWithDegree(sub.submittedBy || '', sub.submittedByDegree || (state.currentUser && state.currentUser.degree) || '') || sub.submittedByEmail || 'Thành viên Hội đồng';
 
         const rowsHtml = orderedIds.map((id, idx) => {
