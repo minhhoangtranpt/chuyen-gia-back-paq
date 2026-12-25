@@ -1,6 +1,6 @@
 // ============================================================================
-// Trang Hội đồng chuyên gia độc lập — Đánh giá bản dịch Back-PAQ-10 (expert.js)
-// - Đánh giá thang 1–4 điểm cho cả Phần Dịch xuôi và Phần Dịch ngược
+// Trang Hội đồng chuyên gia độc lập — Đánh giá Bản dịch xuôi tổng hợp Back-PAQ-10 (expert.js)
+// - Đánh giá thang 1–4 điểm cho Bản dịch xuôi tổng hợp do Điều phối viên đưa sang
 // - 5 cột chuẩn: STT | TIẾNG ANH | TIẾNG VIỆT | MỨC ĐỘ PHÙ HỢP | GÓP Ý CHỈNH SỬA
 // - Điểm 1–3 bắt buộc điền góp ý chỉnh sửa; điểm 4 không cần góp ý
 // - Tự động lưu bản nháp lên Firestore, xem lịch sử đánh giá đã gửi & xuất Excel
@@ -155,23 +155,12 @@ function createEmptyItemsMap() {
 
 const state = {
   currentUser: null,
-  activeSection: 'forward', // 'forward' (Phần Dịch xuôi) | 'back' (Phần Dịch ngược)
   filterMode: 'ALL',        // 'ALL' | 'UNFINISHED' | 'NEEDS_COMMENT'
   guideOpen: true,
-  selectedForwardSourceKey: 'AUTO',
-  selectedBackSourceKey: 'AUTO',
   items: createEmptyItemsMap(),
-  legacySubmissions: {},    // Từ beaton_meta/submissions (nếu có dữ liệu cũ)
-  forwardTranslationHistory: [], // Các bản dịch xuôi đã gửi trong beaton_submission_history
-  backTranslationHistory: [],    // Các bản dịch ngược đã gửi trong beaton_submission_history
-  mySavedEval: {
-    forward: {},            // { [itemId]: { score: 1..4, comment: '', updatedAt: '' } }
-    back: {}
-  },
-  localEvalDrafts: {
-    forward: {},
-    back: {}
-  },
+  forwardSynthesis: null,   // Bản dịch xuôi tổng hợp từ beaton_meta/forward_synthesis
+  mySavedEval: {},          // { [itemId]: { score: 1..4, comment: '', updatedAt: '' } }
+  localEvalDrafts: {},      // { [itemId]: { score?, comment? } }
   mySubmittedEvaluations: [] // Lịch sử các lần gửi đánh giá của chính chuyên gia
 };
 
@@ -188,8 +177,8 @@ function getAccountDoc(id) {
 function getItemsCol() {
   return collection(db, 'artifacts', appId, 'public', 'data', 'beaton_items');
 }
-function getLegacySubmissionsDoc() {
-  return doc(db, 'artifacts', appId, 'public', 'data', 'beaton_meta', 'submissions');
+function getForwardSynthesisDoc() {
+  return doc(db, 'artifacts', appId, 'public', 'data', 'beaton_meta', 'forward_synthesis');
 }
 function getExpertDraftDoc(expertKey) {
   return doc(db, 'artifacts', appId, 'public', 'data', 'beaton_expert_drafts', expertKey);
@@ -579,7 +568,6 @@ async function resolveExpertUserProfile(user) {
   }
 
   state.currentUser = matched;
-  state.activeSection = 'forward';
   state.filterMode = 'ALL';
   startRealtimeListeners();
   showWorkspace();
@@ -638,7 +626,6 @@ async function handleProfileSetupSubmit(e) {
       await setDoc(getAccountDoc(completedProfile.id), completedProfile, { merge: true });
     }
     state.currentUser = completedProfile;
-    state.activeSection = 'forward';
     state.filterMode = 'ALL';
     pendingProfileUser = null;
     startRealtimeListeners();
@@ -751,8 +738,9 @@ async function handleLogout() {
   stopRealtimeListeners();
   pendingProfileUser = null;
   state.currentUser = null;
-  state.mySavedEval = { forward: {}, back: {} };
-  state.localEvalDrafts = { forward: {}, back: {} };
+  state.forwardSynthesis = null;
+  state.mySavedEval = {};
+  state.localEvalDrafts = {};
   state.mySubmittedEvaluations = [];
   try {
     if (auth) await signOut(auth);
@@ -785,7 +773,7 @@ function startRealtimeListeners() {
     (err) => console.error('Account snapshot error:', err)
   );
 
-  // 2. Lắng nghe mục gốc & các bản tổng hợp (t12, bt1, bt2, preFinal...)
+  // 2. Lắng nghe mục gốc Back-PAQ-10
   const unsubItems = onSnapshot(
     getItemsCol(),
     (snap) => {
@@ -810,14 +798,14 @@ function startRealtimeListeners() {
     (err) => console.error('Items snapshot error:', err)
   );
 
-  // 3. Lắng nghe bản chụp cũ (beaton_meta/submissions) nếu có
-  const unsubLegacySubs = onSnapshot(
-    getLegacySubmissionsDoc(),
+  // 3. Lắng nghe Bản dịch xuôi tổng hợp do Điều phối viên đưa sang
+  const unsubSynthesis = onSnapshot(
+    getForwardSynthesisDoc(),
     (snap) => {
-      state.legacySubmissions = snap.exists() ? (snap.data() || {}) : {};
+      state.forwardSynthesis = snap.exists() ? (snap.data() || null) : null;
       if (state.currentUser) smartRefreshUI();
     },
-    (err) => console.error('Legacy submissions snapshot error:', err)
+    (err) => console.error('Forward synthesis snapshot error:', err)
   );
 
   // 4. Lắng nghe bản nháp đánh giá của chính chuyên gia
@@ -826,51 +814,35 @@ function startRealtimeListeners() {
     (snap) => {
       if (snap.exists()) {
         const d = snap.data() || {};
-        state.mySavedEval = {
-          forward: d.forward && typeof d.forward === 'object' ? { ...d.forward } : {},
-          back: d.back && typeof d.back === 'object' ? { ...d.back } : {}
-        };
+        state.mySavedEval = d.forward && typeof d.forward === 'object' ? { ...d.forward } : {};
       } else {
-        state.mySavedEval = { forward: {}, back: {} };
+        state.mySavedEval = {};
       }
       if (state.currentUser) smartRefreshUI();
     },
     (err) => console.error('Expert draft snapshot error:', err)
   );
 
-  // 5. Lắng nghe lịch sử bản dịch xuôi, dịch ngược và lịch sử đánh giá đã gửi của tôi
+  // 5. Lắng nghe lịch sử đánh giá bản dịch xuôi đã gửi của chính chuyên gia
   const unsubHistory = onSnapshot(
     getSubmissionHistoryCol(),
     (snap) => {
-      const forwardSubs = [];
-      const backSubs = [];
       const myEvals = [];
 
       snap.forEach(d => {
         const rec = { id: d.id, ...d.data() };
         const rk = String(rec.roleKey || '').trim().toLowerCase();
+        if (rk !== 'expert_forward') return;
 
-        if (!rk || rk === 'forward' || rk === 't1' || rk === 't2') {
-          forwardSubs.push(rec);
-        } else if (rk === 'back' || rk === 'bt1' || rk === 'bt2') {
-          backSubs.push(rec);
-        } else if (rk === 'expert_forward' || rk === 'expert_back') {
-          const recEmail = String(rec.submittedByEmail || '').trim().toLowerCase();
-          const isMine =
-            (rec.expertKey && (rec.expertKey === myKey || rec.expertKey === fbUser.uid)) ||
-            (rec.submittedByUid && rec.submittedByUid === fbUser.uid) ||
-            (recEmail && myEmail && recEmail === myEmail);
-          if (isMine) myEvals.push(rec);
-        }
+        const recEmail = String(rec.submittedByEmail || '').trim().toLowerCase();
+        const isMine =
+          (rec.expertKey && (rec.expertKey === myKey || rec.expertKey === fbUser.uid)) ||
+          (rec.submittedByUid && rec.submittedByUid === fbUser.uid) ||
+          (recEmail && myEmail && recEmail === myEmail);
+        if (isMine) myEvals.push(rec);
       });
 
-      const byNewest = (a, b) => getTimestampMs(b.serverTimestamp || b.submittedAt) - getTimestampMs(a.serverTimestamp || a.submittedAt);
-      forwardSubs.sort(byNewest);
-      backSubs.sort(byNewest);
-      myEvals.sort(byNewest);
-
-      state.forwardTranslationHistory = forwardSubs;
-      state.backTranslationHistory = backSubs;
+      myEvals.sort((a, b) => getTimestampMs(b.serverTimestamp || b.submittedAt) - getTimestampMs(a.serverTimestamp || a.submittedAt));
       state.mySubmittedEvaluations = myEvals;
 
       if (state.currentUser) {
@@ -884,7 +856,7 @@ function startRealtimeListeners() {
     (err) => console.error('Submission history snapshot error:', err)
   );
 
-  activeUnsubscribers = [unsubMe, unsubItems, unsubLegacySubs, unsubExpertDraft, unsubHistory];
+  activeUnsubscribers = [unsubMe, unsubItems, unsubSynthesis, unsubExpertDraft, unsubHistory];
 }
 
 function smartRefreshUI() {
@@ -894,14 +866,12 @@ function smartRefreshUI() {
     renderExpertPage();
     return;
   }
-  const sec = state.activeSection;
   document.querySelectorAll('[data-bind-eval]').forEach(el => {
     if (el === activeEl) return;
-    const [sectionKey, itemId] = el.getAttribute('data-bind-eval').split(':');
-    if (sectionKey !== sec) return;
-    const hasLocal = state.localEvalDrafts[sec] && state.localEvalDrafts[sec][itemId] && ('comment' in state.localEvalDrafts[sec][itemId]);
+    const itemId = el.getAttribute('data-bind-eval');
+    const hasLocal = state.localEvalDrafts[itemId] && ('comment' in state.localEvalDrafts[itemId]);
     if (!hasLocal) {
-      const savedComment = (state.mySavedEval[sec] && state.mySavedEval[sec][itemId] && state.mySavedEval[sec][itemId].comment) || '';
+      const savedComment = (state.mySavedEval[itemId] && state.mySavedEval[itemId].comment) || '';
       if (el.value !== savedComment) {
         el.value = savedComment;
         autoResizeTextarea(el);
@@ -912,131 +882,30 @@ function smartRefreshUI() {
 }
 
 // ============================================================================
-// 6. NGUỒN BẢN DỊCH HIỂN THỊ CHO PHẦN DỊCH XUÔI & PHẦN DỊCH NGƯỢC
+// 6. NGUỒN BẢN DỊCH XUÔI TỔNG HỢP TỪ ĐIỀU PHỐI VIÊN
 // ============================================================================
-function getForwardTranslationSources() {
-  const orderedIds = getOrderedItemIds();
-  const sources = [];
-
-  // 1. Bản tổng hợp T-12 (nếu có trong beaton_items)
-  const hasT12 = orderedIds.some(id => String((state.items[id] && state.items[id].t12) || '').trim().length > 0);
-  if (hasT12) {
-    sources.push({
-      key: 'ITEM_T12',
-      label: 'Bản tổng hợp Tiếng Việt (T-12)',
-      getText: (id) => stripLeadingNumber((state.items[id] && state.items[id].t12) || '')
-    });
+function hasPublishedForwardSynthesis() {
+  const syn = state.forwardSynthesis;
+  if (syn && syn.publishedToExpert && syn.publishedItems && Object.keys(syn.publishedItems).length > 0) {
+    return true;
   }
-
-  // 2. Bản mới nhất của từng người dịch xuôi trong beaton_submission_history
-  const seenSenders = new Set();
-  state.forwardTranslationHistory.forEach(sub => {
-    const senderKey = sub.translatorKey || String(sub.submittedByEmail || '').toLowerCase() || sub.submittedBy || sub.id;
-    if (seenSenders.has(senderKey)) return;
-    seenSenders.add(senderKey);
-    const senderLabel = formatFullNameWithDegree(sub.submittedBy || '', sub.submittedByDegree || '') || sub.submittedByEmail || 'Người dịch xuôi';
-    sources.push({
-      key: `SUB_${sub.id}`,
-      label: `Bản dịch xuôi — ${senderLabel}`,
-      getText: (id) => stripLeadingNumber((sub.snapshot && sub.snapshot[id] && sub.snapshot[id].text) || '')
-    });
-  });
-
-  // 3. Dự phòng: T1 / T2 lưu trực tiếp trong beaton_items hoặc beaton_meta/submissions
-  ['t1', 't2'].forEach(rk => {
-    const hasLegacy = state.legacySubmissions[rk] && state.legacySubmissions[rk].snapshot;
-    const hasItemVal = orderedIds.some(id => String((state.items[id] && state.items[id][rk]) || '').trim().length > 0);
-    if (hasLegacy || hasItemVal) {
-      sources.push({
-        key: `FIELD_${rk}`,
-        label: `Bản dịch xuôi ${rk.toUpperCase()}`,
-        getText: (id) => {
-          const legVal = hasLegacy && state.legacySubmissions[rk].snapshot[id] && state.legacySubmissions[rk].snapshot[id].text;
-          return stripLeadingNumber(legVal || (state.items[id] && state.items[id][rk]) || '');
-        }
-      });
-    }
-  });
-
-  return sources;
+  return getOrderedItemIds().some(id => String((state.items[id] && state.items[id].t12) || '').trim().length > 0);
 }
 
-function getBackTranslationSources() {
-  const orderedIds = getOrderedItemIds();
-  const sources = [];
-
-  // 1. Các bản dịch ngược đã gửi trong beaton_submission_history
-  const seenSenders = new Set();
-  state.backTranslationHistory.forEach(sub => {
-    const senderKey = sub.translatorKey || String(sub.submittedByEmail || '').toLowerCase() || sub.submittedBy || sub.id;
-    if (seenSenders.has(senderKey)) return;
-    seenSenders.add(senderKey);
-    const roleTag = sub.roleKey && sub.roleKey !== 'back' ? ` (${String(sub.roleKey).toUpperCase()})` : '';
-    const senderLabel = formatFullNameWithDegree(sub.submittedBy || '', sub.submittedByDegree || '') || sub.submittedByEmail || 'Người dịch ngược';
-    sources.push({
-      key: `SUB_${sub.id}`,
-      label: `Bản dịch ngược${roleTag} — ${senderLabel}`,
-      getText: (id) => stripLeadingNumber((sub.snapshot && sub.snapshot[id] && sub.snapshot[id].text) || '')
-    });
-  });
-
-  // 2. Dự phòng: BT1 / BT2 lưu trong beaton_items hoặc beaton_meta/submissions
-  ['bt1', 'bt2'].forEach(rk => {
-    const hasLegacy = state.legacySubmissions[rk] && state.legacySubmissions[rk].snapshot;
-    const hasItemVal = orderedIds.some(id => String((state.items[id] && state.items[id][rk]) || '').trim().length > 0);
-    if (hasLegacy || hasItemVal) {
-      sources.push({
-        key: `FIELD_${rk}`,
-        label: `Bản dịch ngược ${rk.toUpperCase()}`,
-        getText: (id) => {
-          const legVal = hasLegacy && state.legacySubmissions[rk].snapshot[id] && state.legacySubmissions[rk].snapshot[id].text;
-          return stripLeadingNumber(legVal || (state.items[id] && state.items[id][rk]) || '');
-        }
-      });
-    }
-  });
-
-  return sources;
-}
-
-function resolveActiveForwardSource() {
-  const list = getForwardTranslationSources();
-  if (list.length === 0) return null;
-  if (state.selectedForwardSourceKey !== 'AUTO') {
-    const found = list.find(s => s.key === state.selectedForwardSourceKey);
-    if (found) return found;
-  }
-  return list[0];
-}
-
-function resolveActiveBackSource() {
-  const list = getBackTranslationSources();
-  if (list.length === 0) return null;
-  if (state.selectedBackSourceKey !== 'AUTO') {
-    const found = list.find(s => s.key === state.selectedBackSourceKey);
-    if (found) return found;
-  }
-  return list[0];
-}
-
-// Lấy cặp nội dung (TIẾNG ANH, TIẾNG VIỆT) cho từng dòng theo phần đang chọn
-function getRowTexts(sectionKey, itemId) {
+// Lấy cặp nội dung (TIẾNG ANH gốc, TIẾNG VIỆT từ Bản dịch xuôi tổng hợp)
+function getRowTexts(itemId) {
   const item = state.items[itemId] || {};
-  const forwardSrc = resolveActiveForwardSource();
-  const vietnameseText = forwardSrc ? forwardSrc.getText(itemId) : '';
+  const syn = state.forwardSynthesis;
+  let vietnameseText = '';
 
-  if (sectionKey === 'forward') {
-    return {
-      english: toSentenceCase(stripLeadingNumber(item.source || '')),
-      vietnamese: vietnameseText
-    };
+  if (syn && syn.publishedToExpert && syn.publishedItems && syn.publishedItems[itemId]) {
+    vietnameseText = stripLeadingNumber(syn.publishedItems[itemId].text || '');
+  } else if (item.t12) {
+    vietnameseText = stripLeadingNumber(item.t12);
   }
 
-  // Phần Dịch ngược: TIẾNG ANH là bản dịch ngược tiếng Anh, TIẾNG VIỆT là bản tiếng Việt được đem đi dịch ngược
-  const backSrc = resolveActiveBackSource();
-  const backEnglishText = backSrc ? backSrc.getText(itemId) : '';
   return {
-    english: backEnglishText,
+    english: toSentenceCase(stripLeadingNumber(item.source || '')),
     vietnamese: vietnameseText
   };
 }
@@ -1044,14 +913,13 @@ function getRowTexts(sectionKey, itemId) {
 // ============================================================================
 // 7. QUẢN LÝ ĐIỂM SỐ, RÀNG BUỘC GÓP Ý (1–3 BẮT BUỘC, 4 KHÔNG CẦN) & TỰ ĐỘNG LƯU
 // ============================================================================
-function getSavedEvalEntry(sectionKey, itemId) {
-  const secMap = state.mySavedEval[sectionKey] || {};
-  return secMap[itemId] || { score: null, comment: '', updatedAt: '' };
+function getSavedEvalEntry(itemId) {
+  return state.mySavedEval[itemId] || { score: null, comment: '', updatedAt: '' };
 }
 
-function getEvalEntry(sectionKey, itemId) {
-  const saved = getSavedEvalEntry(sectionKey, itemId);
-  const local = (state.localEvalDrafts[sectionKey] && state.localEvalDrafts[sectionKey][itemId]) || {};
+function getEvalEntry(itemId) {
+  const saved = getSavedEvalEntry(itemId);
+  const local = state.localEvalDrafts[itemId] || {};
   return {
     score: 'score' in local ? local.score : (saved.score ?? null),
     comment: 'comment' in local ? local.comment : (saved.comment || '')
@@ -1062,8 +930,8 @@ function getEvalEntry(sectionKey, itemId) {
 // - Chưa chấm điểm -> 'unscored'
 // - Điểm 1–3 mà góp ý rỗng -> 'needs_comment' (KHÔNG hợp lệ)
 // - Điểm 1–3 đã có góp ý hoặc Điểm 4 -> 'complete' (Hợp lệ)
-function getItemEvalStatus(sectionKey, itemId) {
-  const entry = getEvalEntry(sectionKey, itemId);
+function getItemEvalStatus(itemId) {
+  const entry = getEvalEntry(itemId);
   const scoreNum = Number(entry.score);
   if (!scoreNum || scoreNum < 1 || scoreNum > 4) {
     return 'unscored';
@@ -1074,7 +942,7 @@ function getItemEvalStatus(sectionKey, itemId) {
   return 'complete';
 }
 
-function calcSectionProgress(sectionKey) {
+function calcProgress() {
   const ids = getOrderedItemIds();
   const total = ids.length;
   let completed = 0;
@@ -1082,7 +950,7 @@ function calcSectionProgress(sectionKey) {
   let unscored = 0;
 
   ids.forEach(id => {
-    const st = getItemEvalStatus(sectionKey, id);
+    const st = getItemEvalStatus(id);
     if (st === 'complete') completed += 1;
     else if (st === 'needs_comment') needsComment += 1;
     else unscored += 1;
@@ -1093,14 +961,7 @@ function calcSectionProgress(sectionKey) {
 }
 
 function getDirtyEvalCount() {
-  let cnt = 0;
-  ['forward', 'back'].forEach(sec => {
-    const map = state.localEvalDrafts[sec] || {};
-    Object.values(map).forEach(d => {
-      if (d && Object.keys(d).length > 0) cnt += 1;
-    });
-  });
-  return cnt;
+  return Object.values(state.localEvalDrafts).filter(d => d && Object.keys(d).length > 0).length;
 }
 
 function setAutoSaveStatusUI(status, detail = '') {
@@ -1135,6 +996,22 @@ function updateRowVisualState(sectionKey, itemId) {
   const safeId = itemIdSafe(itemId);
   const entry = getEvalEntry(sectionKey, itemId);
   const status = getItemEvalStatus(sectionKey, itemId);
+  const scoreNum = Number(entry.score || 0);
+  const rubric = getRubricItem(scoreNum);
+
+  // 1. Cập nhật màu số STT
+  const numEl = document.getElementById(`row-num-${safeId}`);
+  if (numEl) {
+    if (status === 'complete') numEl.className = 'text-xs font-bold text-emerald-700';
+    else if (status === 'needs_comment') numEl.className = 'text-xs font-bold text-rose-600';
+    else numEl.className = 'text-xs font-bold text-slate-500';
+  }
+
+  // 2. Cập nhật trạng thái 4 nút điểm 1–4
+function updateRowVisualState(itemId) {
+  const safeId = itemIdSafe(itemId);
+  const entry = getEvalEntry(itemId);
+  const status = getItemEvalStatus(itemId);
   const scoreNum = Number(entry.score || 0);
   const rubric = getRubricItem(scoreNum);
 
@@ -1191,34 +1068,25 @@ function updateRowVisualState(sectionKey, itemId) {
 }
 
 function updateLiveEvaluationSummaryUI() {
-  const sec = state.activeSection;
-  const curProg = calcSectionProgress(sec);
-  const fwdProg = calcSectionProgress('forward');
-  const backProg = calcSectionProgress('back');
+  const prog = calcProgress();
 
   const badge = document.getElementById('section-progress-badge');
   if (badge) {
-    badge.textContent = `${curProg.completed}/${curProg.total} (${curProg.percent}%)`;
+    badge.textContent = `${prog.completed}/${prog.total} (${prog.percent}%)`;
   }
 
-  const fwdTabCount = document.getElementById('tab-count-forward');
-  if (fwdTabCount) fwdTabCount.textContent = `${fwdProg.completed}/${fwdProg.total}`;
-
-  const backTabCount = document.getElementById('tab-count-back');
-  if (backTabCount) backTabCount.textContent = `${backProg.completed}/${backProg.total}`;
-
   const filterAllEl = document.getElementById('filter-count-all');
-  if (filterAllEl) filterAllEl.textContent = String(curProg.total);
+  if (filterAllEl) filterAllEl.textContent = String(prog.total);
 
   const filterUnfEl = document.getElementById('filter-count-unfinished');
-  if (filterUnfEl) filterUnfEl.textContent = String(curProg.unfinished);
+  if (filterUnfEl) filterUnfEl.textContent = String(prog.unfinished);
 
   const filterNeedEl = document.getElementById('filter-count-needs-comment');
-  if (filterNeedEl) filterNeedEl.textContent = String(curProg.needsComment);
+  if (filterNeedEl) filterNeedEl.textContent = String(prog.needsComment);
 
   const submitBtn = document.getElementById('btn-submit-evaluation');
   if (submitBtn) {
-    const isAllDone = curProg.total > 0 && curProg.completed >= curProg.total;
+    const isAllDone = prog.total > 0 && prog.completed >= prog.total;
     submitBtn.className = `px-4 py-2 text-sm font-bold rounded-xl shadow-sm transition ${
       isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
     }`;
@@ -1229,27 +1097,26 @@ function updateLiveEvaluationSummaryUI() {
 }
 
 function selectScore(itemId, scoreVal) {
-  const sec = state.activeSection;
-  const saved = getSavedEvalEntry(sec, itemId);
+  const saved = getSavedEvalEntry(itemId);
   const nextScore = Number(scoreVal);
 
-  if (!state.localEvalDrafts[sec][itemId]) state.localEvalDrafts[sec][itemId] = {};
+  if (!state.localEvalDrafts[itemId]) state.localEvalDrafts[itemId] = {};
   if (Number(saved.score || 0) === nextScore) {
-    delete state.localEvalDrafts[sec][itemId].score;
-    if (Object.keys(state.localEvalDrafts[sec][itemId]).length === 0) {
-      delete state.localEvalDrafts[sec][itemId];
+    delete state.localEvalDrafts[itemId].score;
+    if (Object.keys(state.localEvalDrafts[itemId]).length === 0) {
+      delete state.localEvalDrafts[itemId];
     }
   } else {
-    state.localEvalDrafts[sec][itemId].score = nextScore;
+    state.localEvalDrafts[itemId].score = nextScore;
   }
 
-  updateRowVisualState(sec, itemId);
+  updateRowVisualState(itemId);
   updateLiveEvaluationSummaryUI();
   scheduleAutoSave();
 
   // Nếu chọn 1–3 điểm mà chưa có góp ý -> tự động đưa con trỏ vào ô Góp ý chỉnh sửa cho tiện nhập
   if (nextScore >= 1 && nextScore <= 3) {
-    const entry = getEvalEntry(sec, itemId);
+    const entry = getEvalEntry(itemId);
     if (!String(entry.comment || '').trim()) {
       const ta = document.getElementById(`comment-input-${itemIdSafe(itemId)}`);
       if (ta) ta.focus();
@@ -1258,20 +1125,19 @@ function selectScore(itemId, scoreVal) {
 }
 
 function updateComment(itemId, value) {
-  const sec = state.activeSection;
-  const saved = getSavedEvalEntry(sec, itemId);
+  const saved = getSavedEvalEntry(itemId);
 
-  if (!state.localEvalDrafts[sec][itemId]) state.localEvalDrafts[sec][itemId] = {};
+  if (!state.localEvalDrafts[itemId]) state.localEvalDrafts[itemId] = {};
   if ((saved.comment || '') === value) {
-    delete state.localEvalDrafts[sec][itemId].comment;
-    if (Object.keys(state.localEvalDrafts[sec][itemId]).length === 0) {
-      delete state.localEvalDrafts[sec][itemId];
+    delete state.localEvalDrafts[itemId].comment;
+    if (Object.keys(state.localEvalDrafts[itemId]).length === 0) {
+      delete state.localEvalDrafts[itemId];
     }
   } else {
-    state.localEvalDrafts[sec][itemId].comment = value;
+    state.localEvalDrafts[itemId].comment = value;
   }
 
-  updateRowVisualState(sec, itemId);
+  updateRowVisualState(itemId);
   updateLiveEvaluationSummaryUI();
   scheduleAutoSave();
 }
@@ -1296,51 +1162,46 @@ async function flushAutoSaveEvaluations() {
 
   const myKey = getMyExpertKey();
   const nowIso = new Date().toISOString();
+  const dirtyIds = Object.keys(state.localEvalDrafts).filter(
+    id => state.localEvalDrafts[id] && Object.keys(state.localEvalDrafts[id]).length > 0
+  );
+
+  const forwardPatch = {};
+  const sentSnapshot = {};
+
+  dirtyIds.forEach(id => {
+    const prev = getSavedEvalEntry(id);
+    const draft = state.localEvalDrafts[id];
+    forwardPatch[id] = {
+      score: 'score' in draft ? draft.score : (prev.score ?? null),
+      comment: 'comment' in draft ? draft.comment : (prev.comment || ''),
+      updatedAt: nowIso
+    };
+    sentSnapshot[id] = { ...draft };
+  });
+
   const payload = {
     expertId: myKey,
     expertName: formatFullNameWithDegree(state.currentUser && state.currentUser.name, state.currentUser && state.currentUser.degree) || (state.currentUser && state.currentUser.email) || '',
     expertEmail: getUserEmail(fbUser) || (state.currentUser && state.currentUser.email) || '',
-    updatedAt: nowIso
+    updatedAt: nowIso,
+    forward: forwardPatch
   };
-  const sentSnapshot = { forward: {}, back: {} };
-
-  ['forward', 'back'].forEach(sec => {
-    const draftsMap = state.localEvalDrafts[sec] || {};
-    const dirtyIds = Object.keys(draftsMap).filter(id => draftsMap[id] && Object.keys(draftsMap[id]).length > 0);
-    if (dirtyIds.length > 0) {
-      payload[sec] = {};
-      dirtyIds.forEach(id => {
-        const prev = getSavedEvalEntry(sec, id);
-        const draft = draftsMap[id];
-        payload[sec][id] = {
-          score: 'score' in draft ? draft.score : (prev.score ?? null),
-          comment: 'comment' in draft ? draft.comment : (prev.comment || ''),
-          updatedAt: nowIso
-        };
-        sentSnapshot[sec][id] = { ...draft };
-      });
-    }
-  });
 
   try {
     await setDoc(getExpertDraftDoc(myKey), payload, { merge: true });
+    Object.assign(state.mySavedEval, forwardPatch);
 
-    ['forward', 'back'].forEach(sec => {
-      if (payload[sec]) {
-        if (!state.mySavedEval[sec]) state.mySavedEval[sec] = {};
-        Object.assign(state.mySavedEval[sec], payload[sec]);
-      }
-      Object.entries(sentSnapshot[sec]).forEach(([id, sentDraft]) => {
-        if (!state.localEvalDrafts[sec][id]) return;
-        Object.entries(sentDraft).forEach(([prop, sentVal]) => {
-          if (state.localEvalDrafts[sec][id][prop] === sentVal) {
-            delete state.localEvalDrafts[sec][id][prop];
-          }
-        });
-        if (Object.keys(state.localEvalDrafts[sec][id]).length === 0) {
-          delete state.localEvalDrafts[sec][id];
+    Object.entries(sentSnapshot).forEach(([id, sentDraft]) => {
+      if (!state.localEvalDrafts[id]) return;
+      Object.entries(sentDraft).forEach(([prop, sentVal]) => {
+        if (state.localEvalDrafts[id][prop] === sentVal) {
+          delete state.localEvalDrafts[id][prop];
         }
       });
+      if (Object.keys(state.localEvalDrafts[id]).length === 0) {
+        delete state.localEvalDrafts[id];
+      }
     });
 
     const savedTime = new Date(nowIso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -1381,14 +1242,17 @@ function confirmSubmitEvaluation() {
     return;
   }
 
-  const sec = state.activeSection;
-  const secLabel = sec === 'forward' ? 'Dịch xuôi' : 'Dịch ngược';
+  if (!hasPublishedForwardSynthesis()) {
+    showToast('Điều phối viên chưa đưa Bản dịch xuôi tổng hợp sang trang chuyên gia.', 'error');
+    return;
+  }
+
   const orderedIds = getOrderedItemIds();
   const unscoredList = [];
   const missingCommentList = [];
 
   orderedIds.forEach((id, idx) => {
-    const st = getItemEvalStatus(sec, id);
+    const st = getItemEvalStatus(id);
     if (st === 'unscored') unscoredList.push({ id, stt: idx + 1 });
     else if (st === 'needs_comment') missingCommentList.push({ id, stt: idx + 1 });
   });
@@ -1404,7 +1268,7 @@ function confirmSubmitEvaluation() {
       parts.push(`còn ${missingCommentList.length} mục điểm 1–3 bắt buộc điền góp ý (STT: ${preview})`);
     }
 
-    showToast(`Không thể gửi ${secLabel}: ${parts.join('; ')}.`, 'error');
+    showToast(`Không thể gửi đánh giá: ${parts.join('; ')}.`, 'error');
 
     // Chuyển bộ lọc về "Tất cả" nếu mục lỗi đang bị ẩn rồi cuộn tới mục lỗi đầu tiên
     const firstIssue = missingCommentList[0] || unscoredList[0];
@@ -1432,13 +1296,13 @@ function confirmSubmitEvaluation() {
 
   let sumScore = 0;
   orderedIds.forEach(id => {
-    sumScore += Number(getEvalEntry(sec, id).score || 0);
+    sumScore += Number(getEvalEntry(id).score || 0);
   });
   const avgScore = (sumScore / orderedIds.length).toFixed(2);
 
   openConfirmDialog(
-    `Xác nhận gửi đánh giá (${secLabel})`,
-    `Bạn đã hoàn thành đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho phần ${secLabel}.\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
+    'Xác nhận gửi đánh giá',
+    `Bạn đã hoàn thành đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho Bản dịch xuôi tổng hợp.\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
     async () => {
       try {
         clearTimeout(autoSaveTimer);
@@ -1449,8 +1313,8 @@ function confirmSubmitEvaluation() {
         const snapshot = {};
 
         orderedIds.forEach(id => {
-          const entry = getEvalEntry(sec, id);
-          const texts = getRowTexts(sec, id);
+          const entry = getEvalEntry(id);
+          const texts = getRowTexts(id);
           const scoreNum = Number(entry.score);
           const rb = getRubricItem(scoreNum);
           snapshot[id] = {
@@ -1462,20 +1326,17 @@ function confirmSubmitEvaluation() {
           };
         });
 
-        const versionId = `expert_${sec}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const versionId = `expert_forward_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         const fullDisplayName = formatFullNameWithDegree(
           state.currentUser && state.currentUser.name,
           state.currentUser && state.currentUser.degree
         ) || (state.currentUser && state.currentUser.email) || 'Thành viên Hội đồng';
 
-        const activeSrc = sec === 'forward' ? resolveActiveForwardSource() : resolveActiveBackSource();
-
         const baseRecord = {
           id: versionId,
-          roleKey: sec === 'forward' ? 'expert_forward' : 'expert_back',
-          evaluationSection: sec,
-          evaluationSectionLabel: secLabel,
-          sourceVersionLabel: activeSrc ? activeSrc.label : '',
+          roleKey: 'expert_forward',
+          evaluationSection: 'forward',
+          evaluationSectionLabel: 'Bản dịch xuôi tổng hợp',
           expertKey: myKey,
           submitted: true,
           submittedAt: nowIso,
@@ -1500,7 +1361,7 @@ function confirmSubmitEvaluation() {
         ];
 
         renderExpertPage();
-        showToast(`Đã gửi kết quả đánh giá ${secLabel} thành công!`, 'success');
+        showToast('Đã gửi kết quả đánh giá thành công!', 'success');
       } catch (err) {
         console.error('Submit evaluation error:', err);
         showToast('Lỗi khi gửi kết quả đánh giá lên hệ thống.', 'error');
@@ -1510,16 +1371,8 @@ function confirmSubmitEvaluation() {
 }
 
 // ============================================================================
-// 9. RENDER GIAO DIỆN CHÍNH (HƯỚNG DẪN 1–4 + 2 PHẦN DỊCH XUÔI / DỊCH NGƯỢC)
+// 9. RENDER GIAO DIỆN CHÍNH (HƯỚNG DẪN 1–4 & BẢNG ĐÁNH GIÁ BẢN DỊCH XUÔI TỔNG HỢP)
 // ============================================================================
-function switchSection(sectionKey) {
-  if (sectionKey !== 'forward' && sectionKey !== 'back') return;
-  flushAutoSaveEvaluations();
-  state.activeSection = sectionKey;
-  state.filterMode = 'ALL';
-  renderExpertPage();
-}
-
 function setFilterMode(mode) {
   state.filterMode = mode;
   renderExpertPage();
@@ -1530,24 +1383,17 @@ function toggleGuidePanel() {
   renderExpertPage();
 }
 
-function changeSourceVersion(sectionKey, sourceKey) {
-  if (sectionKey === 'forward') state.selectedForwardSourceKey = sourceKey || 'AUTO';
-  else state.selectedBackSourceKey = sourceKey || 'AUTO';
-  renderExpertPage();
-}
-
-function getFilteredItemIds(sectionKey) {
+function getFilteredItemIds() {
   return getOrderedItemIds().filter(id => {
-    const st = getItemEvalStatus(sectionKey, id);
+    const st = getItemEvalStatus(id);
     if (state.filterMode === 'UNFINISHED') return st !== 'complete';
     if (state.filterMode === 'NEEDS_COMMENT') return st === 'needs_comment';
     return true;
   });
 }
 
-function renderSectionSubmissionBadge(sectionKey) {
-  const targetRoleKey = sectionKey === 'forward' ? 'expert_forward' : 'expert_back';
-  const list = state.mySubmittedEvaluations.filter(s => s.roleKey === targetRoleKey);
+function renderSubmissionBadge() {
+  const list = state.mySubmittedEvaluations;
   if (list.length > 0) {
     const latestTime = formatSavedTime(list[0].serverTimestamp || list[0].submittedAt);
     return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Đã gửi ${list.length} bản (mới nhất: ${latestTime})</span>`;
@@ -1602,53 +1448,22 @@ function renderExpertPage() {
   const main = document.getElementById('app-content');
   if (!main || !state.currentUser) return;
 
-  const sec = state.activeSection;
   const orderedIds = getOrderedItemIds();
-  const fwdProg = calcSectionProgress('forward');
-  const backProg = calcSectionProgress('back');
-  const curProg = sec === 'forward' ? fwdProg : backProg;
-  const filteredIds = getFilteredItemIds(sec);
-  const isAllDone = curProg.total > 0 && curProg.completed >= curProg.total;
-
-  const targetRoleKey = sec === 'forward' ? 'expert_forward' : 'expert_back';
-  const hasSubmittedThisPart = state.mySubmittedEvaluations.some(s => s.roleKey === targetRoleKey);
-
-  // Nguồn bản dịch để chọn khi có nhiều bản dịch đã nộp
-  const forwardSources = getForwardTranslationSources();
-  const backSources = getBackTranslationSources();
-  const activeForwardSource = resolveActiveForwardSource();
-  const activeBackSource = resolveActiveBackSource();
-
-  const sourceSelectorHtml = (() => {
-    if (sec === 'forward' && forwardSources.length > 1) {
-      return `
-        <div class="flex items-center gap-2 text-xs">
-          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch:</label>
-          <select id="source-version-select" onchange="changeSourceVersion('forward', this.value)" class="px-3 py-1.5 rounded-xl border border-sky-200 bg-white text-sky-950 font-medium focus:ring-2 focus:ring-sky-400 outline-none">
-            ${forwardSources.map(s => `<option value="${escapeAttr(s.key)}" ${activeForwardSource && activeForwardSource.key === s.key ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
-          </select>
-        </div>
-      `;
-    }
-    if (sec === 'back' && backSources.length > 1) {
-      return `
-        <div class="flex items-center gap-2 text-xs">
-          <label for="source-version-select" class="font-semibold text-sky-900 whitespace-nowrap">Bản dịch:</label>
-          <select id="source-version-select" onchange="changeSourceVersion('back', this.value)" class="px-3 py-1.5 rounded-xl border border-sky-200 bg-white text-sky-950 font-medium focus:ring-2 focus:ring-sky-400 outline-none">
-            ${backSources.map(s => `<option value="${escapeAttr(s.key)}" ${activeBackSource && activeBackSource.key === s.key ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
-          </select>
-        </div>
-      `;
-    }
-    return '';
-  })();
+  const prog = calcProgress();
+  const filteredIds = getFilteredItemIds();
+  const isAllDone = prog.total > 0 && prog.completed >= prog.total;
+  const hasSubmitted = state.mySubmittedEvaluations.length > 0;
+  const isPublished = hasPublishedForwardSynthesis();
+  const publishedTime = state.forwardSynthesis && state.forwardSynthesis.publishedAt
+    ? formatSavedTime(state.forwardSynthesis.publishedAt)
+    : '';
 
   const rowsHtml = filteredIds.map(id => {
     const safeId = itemIdSafe(id);
     const stt = orderedIds.indexOf(id) + 1;
-    const texts = getRowTexts(sec, id);
-    const entry = getEvalEntry(sec, id);
-    const status = getItemEvalStatus(sec, id);
+    const texts = getRowTexts(id);
+    const entry = getEvalEntry(id);
+    const status = getItemEvalStatus(id);
     const scoreNum = Number(entry.score || 0);
     const rubric = getRubricItem(scoreNum);
 
@@ -1723,7 +1538,7 @@ function renderExpertPage() {
             id="comment-input-${safeId}"
             rows="1"
             aria-label="Góp ý chỉnh sửa mục ${stt}"
-            data-bind-eval="${sec}:${escapeAttr(id)}"
+            data-bind-eval="${escapeAttr(id)}"
             oninput="updateComment('${escapeAttr(id)}', this.value); autoResizeTextarea(this)"
             onblur="flushAutoSaveEvaluations()"
             class="block w-full bg-transparent text-left text-sm sm:text-base leading-relaxed text-slate-700 outline-none resize-none overflow-hidden"
@@ -1740,13 +1555,13 @@ function renderExpertPage() {
         <div class="flex items-center gap-2.5 flex-wrap">
           <h2 class="text-lg font-bold text-sky-950">Hội đồng chuyên gia</h2>
           <span id="section-progress-badge" class="px-2.5 py-0.5 text-sm font-bold rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-            ${curProg.completed}/${curProg.total} (${curProg.percent}%)
+            ${prog.completed}/${prog.total} (${prog.percent}%)
           </span>
           <span id="auto-save-status" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>Đã tự động lưu</span>
           </span>
-          ${renderSectionSubmissionBadge(sec)}
+          ${renderSubmissionBadge()}
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
@@ -1765,7 +1580,7 @@ function renderExpertPage() {
               isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
             }"
           >
-            ${hasSubmittedThisPart ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
+            ${hasSubmitted ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
           </button>
         </div>
       </div>
@@ -1773,65 +1588,39 @@ function renderExpertPage() {
       <!-- Bảng hướng dẫn thang điểm 1–4 -->
       ${renderRubricGuideCard()}
 
-      <!-- Thanh chuyển phần (Dịch xuôi / Dịch ngược) & Bộ lọc đồng bộ -->
+      ${!isPublished ? `
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-sm text-amber-900">
+          Điều phối viên chưa đưa <strong>Bản dịch xuôi tổng hợp</strong> sang trang Chuyên gia. Khi Điều phối viên cập nhật, nội dung Tiếng Việt sẽ tự động hiển thị tại đây.
+        </div>
+      ` : ''}
+
+      <!-- Thanh bộ lọc đồng bộ -->
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onclick="switchSection('forward')"
-            class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition flex items-center gap-1.5 ${
-              sec === 'forward'
-                ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-                : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-50'
-            }"
-          >
-            <span>Dịch xuôi</span>
-            <span id="tab-count-forward" class="px-1.5 py-0.5 text-xs rounded-md ${
-              sec === 'forward' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-800 border border-sky-200'
-            }">${fwdProg.completed}/${fwdProg.total}</span>
-          </button>
-
-          <button
-            type="button"
-            onclick="switchSection('back')"
-            class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition flex items-center gap-1.5 ${
-              sec === 'back'
-                ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-                : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-50'
-            }"
-          >
-            <span>Dịch ngược</span>
-            <span id="tab-count-back" class="px-1.5 py-0.5 text-xs rounded-md ${
-              sec === 'back' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-800 border border-sky-200'
-            }">${backProg.completed}/${backProg.total}</span>
-          </button>
-
-          <span class="hidden sm:inline-block h-5 w-px bg-sky-200 mx-1"></span>
-
           <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
             state.filterMode === 'ALL'
               ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
               : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
           }">
-            Tất cả (<span id="filter-count-all">${curProg.total}</span>)
+            Tất cả (<span id="filter-count-all">${prog.total}</span>)
           </button>
           <button type="button" onclick="setFilterMode('UNFINISHED')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
             state.filterMode === 'UNFINISHED'
               ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
               : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
           }">
-            Chưa hoàn thành (<span id="filter-count-unfinished">${curProg.unfinished}</span>)
+            Chưa hoàn thành (<span id="filter-count-unfinished">${prog.unfinished}</span>)
           </button>
           <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
             state.filterMode === 'NEEDS_COMMENT'
               ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
               : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
           }">
-            Thiếu góp ý (<span id="filter-count-needs-comment">${curProg.needsComment}</span>)
+            Thiếu góp ý (<span id="filter-count-needs-comment">${prog.needsComment}</span>)
           </button>
         </div>
 
-        ${sourceSelectorHtml}
+        ${publishedTime ? `<span class="text-xs text-slate-600">Bản dịch xuôi tổng hợp cập nhật lúc <strong class="text-sky-900">${publishedTime}</strong></span>` : ''}
       </div>
 
       <!-- Bảng đánh giá 5 cột chuẩn -->
@@ -1988,7 +1777,6 @@ function renderSubmittedModalContent() {
         const versionNum = totalVersions - vIdx;
         const isLatest = vIdx === 0;
         const displayTime = formatSavedTime(sub.serverTimestamp || sub.submittedAt) || '—';
-        const secLabel = sub.roleKey === 'expert_back' ? 'Dịch ngược' : 'Dịch xuôi';
         const senderName = formatFullNameWithDegree(sub.submittedBy || '', sub.submittedByDegree || (state.currentUser && state.currentUser.degree) || '') || sub.submittedByEmail || 'Thành viên Hội đồng';
 
         const rowsHtml = orderedIds.map((id, idx) => {
@@ -2017,9 +1805,6 @@ function renderSubmittedModalContent() {
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${isLatest ? 'bg-sky-500 text-white' : 'bg-white text-sky-900 border border-sky-200'}">
                   Bản #${versionNum}${isLatest ? ' • Mới nhất' : ''}
-                </span>
-                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${sub.roleKey === 'expert_back' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}">
-                  ${escapeHtml(secLabel)}
                 </span>
                 <span class="text-sm font-bold text-sky-950">${escapeHtml(senderName)}</span>
                 <span class="text-xs text-slate-600">• Lúc: <strong class="text-sky-900">${displayTime}</strong></span>
@@ -2085,12 +1870,11 @@ async function downloadSubmittedEvaluationExcel(versionId) {
 
   const orderedIds = getOrderedItemIds();
   const sentTime = formatSavedTime(sub.serverTimestamp || sub.submittedAt) || '—';
-  const secLabel = sub.evaluationSectionLabel || (sub.roleKey === 'expert_back' ? 'Phần Dịch ngược' : 'Phần Dịch xuôi');
   const senderName = formatFullNameWithDegree(sub.submittedBy || '', sub.submittedByDegree || (state.currentUser && state.currentUser.degree) || '') || sub.submittedByEmail || 'Thành viên Hội đồng';
 
   const metaRows = [
     ['PHIẾU ĐÁNH GIÁ HỘI ĐỒNG CHUYÊN GIA — BACK-PAQ-10', ''],
-    ['Phần đánh giá', secLabel],
+    ['Nội dung đánh giá', 'Bản dịch xuôi tổng hợp'],
     ['Thành viên Hội đồng', `${senderName}${sub.submittedByEmail ? ` (${sub.submittedByEmail})` : ''}`],
     ['Thời gian gửi', sentTime],
     ['Điểm trung bình', typeof sub.averageScore === 'number' ? `${sub.averageScore.toFixed(2)} / 4` : '—']
@@ -2112,10 +1896,9 @@ async function downloadSubmittedEvaluationExcel(versionId) {
   });
 
   const allRows = [...metaRows, [], headerRow, ...dataRows];
-  const safePart = sub.roleKey === 'expert_back' ? 'DichNguoc' : 'DichXuoi';
   const safeName = String(senderName || 'ChuyenGia').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 24);
   const dateStamp = (sub.submittedAt || new Date().toISOString()).slice(0, 10);
-  const filenameBase = `DanhGia_${safePart}_${safeName}_${dateStamp}`;
+  const filenameBase = `DanhGia_DichXuoi_${safeName}_${dateStamp}`;
 
   try {
     const XLSX = await loadSheetJS();
@@ -2151,10 +1934,8 @@ Object.assign(window, {
   openProfileEditModal,
   handleProfileEditSubmit,
   handleLogout,
-  switchSection,
   setFilterMode,
   toggleGuidePanel,
-  changeSourceVersion,
   selectScore,
   updateComment,
   flushAutoSaveEvaluations,
