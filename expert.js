@@ -992,22 +992,6 @@ function scheduleAutoSave() {
   }
 }
 
-function updateRowVisualState(sectionKey, itemId) {
-  const safeId = itemIdSafe(itemId);
-  const entry = getEvalEntry(sectionKey, itemId);
-  const status = getItemEvalStatus(sectionKey, itemId);
-  const scoreNum = Number(entry.score || 0);
-  const rubric = getRubricItem(scoreNum);
-
-  // 1. Cập nhật màu số STT
-  const numEl = document.getElementById(`row-num-${safeId}`);
-  if (numEl) {
-    if (status === 'complete') numEl.className = 'text-xs font-bold text-emerald-700';
-    else if (status === 'needs_comment') numEl.className = 'text-xs font-bold text-rose-600';
-    else numEl.className = 'text-xs font-bold text-slate-500';
-  }
-
-  // 2. Cập nhật trạng thái 4 nút điểm 1–4
 function updateRowVisualState(itemId) {
   const safeId = itemIdSafe(itemId);
   const entry = getEvalEntry(itemId);
