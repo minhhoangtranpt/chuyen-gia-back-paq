@@ -153,7 +153,8 @@ const state = {
   guideOpen: true,
   items: createEmptyItemsMap(),
   forwardSynthesis: null,   // Bản dịch xuôi tổng hợp từ beaton_meta/forward_synthesis
-  mySavedEval: {},          // { [itemId]: { score: 1..4, comment: '', updatedAt: '' } }
+  expertDraftDocData: null, // Toàn bộ tài liệu nháp của chuyên gia (tách theo từng phiên bản)
+  activeDraftVersionId: '', // Mã phiên bản tổng hợp đang đánh giá hiện tại
   localEvalDrafts: {},      // { [itemId]: { score?, comment? } }
   mySubmittedEvaluations: [] // Lịch sử các lần gửi đánh giá của chính chuyên gia
 };
@@ -745,7 +746,8 @@ async function handleLogout() {
   pendingProfileUser = null;
   state.currentUser = null;
   state.forwardSynthesis = null;
-  state.mySavedEval = {};
+  state.expertDraftDocData = null;
+  state.activeDraftVersionId = '';
   state.localEvalDrafts = {};
   state.mySubmittedEvaluations = [];
   try {
@@ -809,6 +811,13 @@ function startRealtimeListeners() {
     getForwardSynthesisDoc(),
     (snap) => {
       state.forwardSynthesis = snap.exists() ? (snap.data() || null) : null;
+      const meta = getCurrentSynthesisVersionMeta();
+      const nextVerId = meta ? meta.versionId : '';
+      if (state.activeDraftVersionId && nextVerId && state.activeDraftVersionId !== nextVerId) {
+        clearTimeout(autoSaveTimer);
+        state.localEvalDrafts = {};
+      }
+      state.activeDraftVersionId = nextVerId;
       if (state.currentUser) smartRefreshUI();
     },
     (err) => console.error('Forward synthesis snapshot error:', err)
@@ -818,7 +827,7 @@ function startRealtimeListeners() {
   const unsubDraft = onSnapshot(
     getExpertDraftDoc(myKey),
     (snap) => {
-      state.mySavedEval = (snap.exists() && snap.data().forward) ? { ...snap.data().forward } : {};
+      state.expertDraftDocData = snap.exists() ? (snap.data() || null) : null;
       if (state.currentUser) smartRefreshUI();
     },
     (err) => console.error('My expert draft snapshot error:', err)
@@ -893,6 +902,41 @@ function hasPublishedForwardSynthesis() {
   );
 }
 
+function getCurrentSynthesisVersionMeta() {
+  if (!hasPublishedForwardSynthesis()) return null;
+  const syn = state.forwardSynthesis;
+  const versionId = String(syn.latestVersionId || '').trim()
+    || (syn.publishedAt ? `pub_${syn.publishedAt}` : 'legacy_v1');
+  const versionNumber = syn.latestVersionNumber ? Number(syn.latestVersionNumber) : null;
+  return {
+    versionId,
+    versionNumber,
+    publishedAt: syn.publishedAt || ''
+  };
+}
+
+function doesMySubmissionMatchCurrentVersion(sub) {
+  const meta = getCurrentSynthesisVersionMeta();
+  if (!sub || !meta) return false;
+  if (sub.synthesisVersionId) {
+    return String(sub.synthesisVersionId).trim() === meta.versionId;
+  }
+  if (sub.synthesisVersionNumber && meta.versionNumber) {
+    return Number(sub.synthesisVersionNumber) === Number(meta.versionNumber);
+  }
+  const pubMs = getTimestampMs(meta.publishedAt);
+  const subMs = getTimestampMs(sub.serverTimestamp || sub.submittedAt);
+  if (meta.versionNumber && meta.versionNumber > 1 && pubMs > 0 && subMs > 0 && subMs < pubMs) {
+    return false;
+  }
+  const synItems = (state.forwardSynthesis && state.forwardSynthesis.publishedItems) || {};
+  return getOrderedItemIds().every(id => {
+    const pubTxt = stripLeadingNumber((synItems[id] && synItems[id].text) || '').trim();
+    const snapTxt = stripLeadingNumber((sub.snapshot && sub.snapshot[id] && sub.snapshot[id].vietnamese) || '').trim();
+    return pubTxt === snapTxt;
+  });
+}
+
 // Lấy cặp nội dung (TIẾNG ANH gốc, TIẾNG VIỆT chỉ lấy khi Điều phối viên đã bấm Đồng bộ)
 function getRowTexts(itemId) {
   const item = state.items[itemId] || {};
@@ -902,6 +946,38 @@ function getRowTexts(itemId) {
   if (syn && syn.publishedToExpert && syn.publishedItems && syn.publishedItems[itemId]) {
     vietnameseText = stripLeadingNumber(syn.publishedItems[itemId].text || '');
   }
+
+  return {
+    english: toSentenceCase(stripLeadingNumber(item.source || '')),
+    vietnamese: vietnameseText
+  };
+}
+
+// ============================================================================
+// 7. QUẢN LÝ ĐIỂM SỐ, RÀNG BUỘC GÓP Ý (1–3 BẮT BUỘC, 4 KHÔNG CẦN) & TỰ ĐỘNG LƯU
+// ============================================================================
+function getCurrentSavedEvalMap() {
+  const docData = state.expertDraftDocData;
+  const meta = getCurrentSynthesisVersionMeta();
+  if (!docData || !meta) return {};
+  if (docData.forwardByVersion && docData.forwardByVersion[meta.versionId]) {
+    return docData.forwardByVersion[meta.versionId];
+  }
+  if (docData.forward) {
+    if (docData.synthesisVersionId && String(docData.synthesisVersionId).trim() === meta.versionId) {
+      return docData.forward;
+    }
+    if (!docData.synthesisVersionId && (!meta.versionNumber || meta.versionNumber <= 1)) {
+      return docData.forward;
+    }
+  }
+  return {};
+}
+
+function getSavedEvalEntry(itemId) {
+  const map = getCurrentSavedEvalMap();
+  return map[itemId] || { score: null, comment: '', updatedAt: '' };
+}
 
   return {
     english: toSentenceCase(stripLeadingNumber(item.source || '')),
@@ -1083,6 +1159,10 @@ function updateLiveEvaluationSummaryUI() {
 }
 
 function selectScore(itemId, scoreVal) {
+  if (!getCurrentSynthesisVersionMeta()) {
+    showToast('Chờ Điều phối viên đồng bộ Bản dịch xuôi tổng hợp trước khi chấm điểm.', 'error');
+    return;
+  }
   const saved = getSavedEvalEntry(itemId);
   const nextScore = Number(scoreVal);
 
@@ -1111,6 +1191,7 @@ function selectScore(itemId, scoreVal) {
 }
 
 function updateComment(itemId, value) {
+  if (!getCurrentSynthesisVersionMeta()) return;
   const saved = getSavedEvalEntry(itemId);
 
   if (!state.localEvalDrafts[itemId]) state.localEvalDrafts[itemId] = {};
@@ -1134,6 +1215,8 @@ async function flushAutoSaveEvaluations() {
     setAutoSaveStatusUI('saved');
     return;
   }
+  const meta = getCurrentSynthesisVersionMeta();
+  if (!meta) return;
   if (!isCloudReady()) {
     setAutoSaveStatusUI('error', 'Chưa kết nối máy chủ');
     return;
@@ -1171,12 +1254,25 @@ async function flushAutoSaveEvaluations() {
     expertName: formatFullNameWithDegree(state.currentUser && state.currentUser.name, state.currentUser && state.currentUser.degree) || (state.currentUser && state.currentUser.email) || '',
     expertEmail: getUserEmail(fbUser) || (state.currentUser && state.currentUser.email) || '',
     updatedAt: nowIso,
-    forward: forwardPatch
+    synthesisVersionId: meta.versionId,
+    synthesisVersionNumber: meta.versionNumber,
+    synthesisPublishedAt: meta.publishedAt,
+    forwardByVersion: {
+      [meta.versionId]: forwardPatch
+    }
   };
 
   try {
     await setDoc(getExpertDraftDoc(myKey), payload, { merge: true });
-    Object.assign(state.mySavedEval, forwardPatch);
+    if (!state.expertDraftDocData) state.expertDraftDocData = {};
+    if (!state.expertDraftDocData.forwardByVersion) state.expertDraftDocData.forwardByVersion = {};
+    if (!state.expertDraftDocData.forwardByVersion[meta.versionId]) {
+      state.expertDraftDocData.forwardByVersion[meta.versionId] = {};
+    }
+    Object.assign(state.expertDraftDocData.forwardByVersion[meta.versionId], forwardPatch);
+    state.expertDraftDocData.synthesisVersionId = meta.versionId;
+    state.expertDraftDocData.synthesisVersionNumber = meta.versionNumber;
+    state.expertDraftDocData.synthesisPublishedAt = meta.publishedAt;
 
     Object.entries(sentSnapshot).forEach(([id, sentDraft]) => {
       if (!state.localEvalDrafts[id]) return;
@@ -1285,10 +1381,12 @@ function confirmSubmitEvaluation() {
     sumScore += Number(getEvalEntry(id).score || 0);
   });
   const avgScore = (sumScore / orderedIds.length).toFixed(2);
+  const synMeta = getCurrentSynthesisVersionMeta();
+  const synVerLabel = synMeta && synMeta.versionNumber ? ` (Phiên bản #${synMeta.versionNumber})` : '';
 
   openConfirmDialog(
     'Xác nhận gửi đánh giá',
-    `Bạn đã hoàn thành đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho Bản dịch xuôi tổng hợp.\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
+    `Bạn đã hoàn thành đầy đủ ${orderedIds.length}/${orderedIds.length} mục cho Bản dịch xuôi tổng hợp${synVerLabel}.\nBạn có chắc chắn muốn gửi kết quả đánh giá này?`,
     async () => {
       try {
         clearTimeout(autoSaveTimer);
@@ -1323,6 +1421,9 @@ function confirmSubmitEvaluation() {
           roleKey: 'expert_forward',
           evaluationSection: 'forward',
           evaluationSectionLabel: 'Bản dịch xuôi tổng hợp',
+          synthesisVersionId: synMeta ? synMeta.versionId : '',
+          synthesisVersionNumber: synMeta ? synMeta.versionNumber : null,
+          synthesisPublishedAt: synMeta ? synMeta.publishedAt : '',
           expertKey: myKey,
           submitted: true,
           submittedAt: nowIso,
@@ -1379,10 +1480,18 @@ function getFilteredItemIds() {
 }
 
 function renderSubmissionBadge() {
+  const meta = getCurrentSynthesisVersionMeta();
   const list = state.mySubmittedEvaluations;
-  if (list.length > 0) {
-    const latestTime = formatSavedTime(list[0].serverTimestamp || list[0].submittedAt);
-    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Đã gửi ${list.length} bản (mới nhất: ${latestTime})</span>`;
+  const currentVersionSubs = meta ? list.filter(doesMySubmissionMatchCurrentVersion) : [];
+
+  if (currentVersionSubs.length > 0) {
+    const latestTime = formatSavedTime(currentVersionSubs[0].serverTimestamp || currentVersionSubs[0].submittedAt);
+    const verSuffix = meta && meta.versionNumber ? ` cho Phiên bản #${meta.versionNumber}` : '';
+    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✓ Đã gửi ${currentVersionSubs.length} bản${verSuffix} (mới nhất: ${latestTime})</span>`;
+  }
+  if (meta && list.length > 0) {
+    const verText = meta.versionNumber ? `Phiên bản #${meta.versionNumber}` : 'phiên bản mới nhất';
+    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Chưa gửi cho ${verText}</span>`;
   }
   return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Chưa gửi cho Điều phối viên</span>`;
 }
@@ -1437,7 +1546,10 @@ function renderExpertPage() {
   const orderedIds = getOrderedItemIds();
   const prog = calcProgress();
   const filteredIds = getFilteredItemIds();
-  const hasSubmitted = state.mySubmittedEvaluations.length > 0;
+  const synMeta = getCurrentSynthesisVersionMeta();
+  const hasSubmittedCurrent = synMeta
+    ? state.mySubmittedEvaluations.some(doesMySubmissionMatchCurrentVersion)
+    : state.mySubmittedEvaluations.length > 0;
   const isPublished = hasPublishedForwardSynthesis();
   const isAllDone = isPublished && prog.total > 0 && prog.completed >= prog.total;
   const publishedTime = isPublished && state.forwardSynthesis && state.forwardSynthesis.publishedAt
@@ -1566,7 +1678,7 @@ function renderExpertPage() {
               isAllDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-600'
             }"
           >
-            ${hasSubmitted ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
+            ${hasSubmittedCurrent ? 'Gửi đánh giá mới' : 'Gửi đánh giá'}
           </button>
         </div>
       </div>
@@ -1577,7 +1689,8 @@ function renderExpertPage() {
       ${!isPublished ? `
         <div class="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-sm text-amber-900">
           Điều phối viên chưa đồng bộ <strong>Bản dịch xuôi tổng hợp</strong> sang trang Chuyên gia. Nội dung cột <strong>TIẾNG VIỆT</strong> sẽ tự động hiển thị sau khi Điều phối viên hoàn tất và bấm <strong>Đồng bộ</strong>.
-        </div>
+        ${publishedTime ? `<span class="text-xs text-slate-600">${synMeta && synMeta.versionNumber ? `<strong class="text-sky-900">Phiên bản #${synMeta.versionNumber}</strong> • ` : ''}Bản dịch xuôi tổng hợp cập nhật lúc <strong class="text-sky-900">${publishedTime}</strong></span>` : ''}
+      </div>
       ` : ''}
 
       <!-- Thanh bộ lọc đồng bộ -->
@@ -1792,6 +1905,7 @@ function renderSubmittedModalContent() {
                 <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${isLatest ? 'bg-sky-500 text-white' : 'bg-white text-sky-900 border border-sky-200'}">
                   Bản #${versionNum}${isLatest ? ' • Mới nhất' : ''}
                 </span>
+                ${sub.synthesisVersionNumber ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-white text-sky-800 border border-sky-200">Đánh giá Phiên bản #${sub.synthesisVersionNumber}</span>` : ''}
                 <span class="text-sm font-bold text-sky-950">${escapeHtml(senderName)}</span>
                 <span class="text-xs text-slate-600">• Lúc: <strong class="text-sky-900">${displayTime}</strong></span>
               </div>
@@ -1860,7 +1974,7 @@ async function downloadSubmittedEvaluationExcel(versionId) {
 
   const metaRows = [
     ['PHIẾU ĐÁNH GIÁ HỘI ĐỒNG CHUYÊN GIA — BACK-PAQ-10', ''],
-    ['Nội dung đánh giá', 'Bản dịch xuôi tổng hợp'],
+    ['Nội dung đánh giá', sub.synthesisVersionNumber ? `Bản dịch xuôi tổng hợp — Phiên bản #${sub.synthesisVersionNumber}` : 'Bản dịch xuôi tổng hợp'],
     ['Thành viên Hội đồng', `${senderName}${sub.submittedByEmail ? ` (${sub.submittedByEmail})` : ''}`],
     ['Thời gian gửi', sentTime],
     ['Điểm trung bình', typeof sub.averageScore === 'number' ? `${sub.averageScore.toFixed(2)} / 4` : '—']
