@@ -979,19 +979,6 @@ function getSavedEvalEntry(itemId) {
   return map[itemId] || { score: null, comment: '', updatedAt: '' };
 }
 
-  return {
-    english: toSentenceCase(stripLeadingNumber(item.source || '')),
-    vietnamese: vietnameseText
-  };
-}
-
-// ============================================================================
-// 7. QUẢN LÝ ĐIỂM SỐ, RÀNG BUỘC GÓP Ý (1–3 BẮT BUỘC, 4 KHÔNG CẦN) & TỰ ĐỘNG LƯU
-// ============================================================================
-function getSavedEvalEntry(itemId) {
-  return state.mySavedEval[itemId] || { score: null, comment: '', updatedAt: '' };
-}
-
 function getEvalEntry(itemId) {
   const saved = getSavedEvalEntry(itemId);
   const local = state.localEvalDrafts[itemId] || {};
@@ -1689,6 +1676,35 @@ function renderExpertPage() {
       ${!isPublished ? `
         <div class="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-sm text-amber-900">
           Điều phối viên chưa đồng bộ <strong>Bản dịch xuôi tổng hợp</strong> sang trang Chuyên gia. Nội dung cột <strong>TIẾNG VIỆT</strong> sẽ tự động hiển thị sau khi Điều phối viên hoàn tất và bấm <strong>Đồng bộ</strong>.
+        </div>
+      ` : ''}
+
+      <!-- Thanh bộ lọc đồng bộ -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'ALL'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Tất cả (<span id="filter-count-all">${prog.total}</span>)
+          </button>
+          <button type="button" onclick="setFilterMode('UNFINISHED')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'UNFINISHED'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Chưa hoàn thành (<span id="filter-count-unfinished">${prog.unfinished}</span>)
+          </button>
+          <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
+            state.filterMode === 'NEEDS_COMMENT'
+              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
+              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
+          }">
+            Thiếu góp ý (<span id="filter-count-needs-comment">${prog.needsComment}</span>)
+          </button>
+        </div>
+
         ${publishedTime ? `<span class="text-xs text-slate-600">${synMeta && synMeta.versionNumber ? `<strong class="text-sky-900">Phiên bản #${synMeta.versionNumber}</strong> • ` : ''}Bản dịch xuôi tổng hợp cập nhật lúc <strong class="text-sky-900">${publishedTime}</strong></span>` : ''}
       </div>
       ` : ''}
