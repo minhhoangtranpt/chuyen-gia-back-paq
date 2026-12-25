@@ -1707,36 +1707,6 @@ function renderExpertPage() {
 
         ${publishedTime ? `<span class="text-xs text-slate-600">${synMeta && synMeta.versionNumber ? `<strong class="text-sky-900">Phiên bản #${synMeta.versionNumber}</strong> • ` : ''}Bản dịch xuôi tổng hợp cập nhật lúc <strong class="text-sky-900">${publishedTime}</strong></span>` : ''}
       </div>
-      ` : ''}
-
-      <!-- Thanh bộ lọc đồng bộ -->
-      <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" onclick="setFilterMode('ALL')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
-            state.filterMode === 'ALL'
-              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
-          }">
-            Tất cả (<span id="filter-count-all">${prog.total}</span>)
-          </button>
-          <button type="button" onclick="setFilterMode('UNFINISHED')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
-            state.filterMode === 'UNFINISHED'
-              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
-          }">
-            Chưa hoàn thành (<span id="filter-count-unfinished">${prog.unfinished}</span>)
-          </button>
-          <button type="button" onclick="setFilterMode('NEEDS_COMMENT')" class="px-3.5 py-1.5 text-sm font-semibold rounded-xl border transition ${
-            state.filterMode === 'NEEDS_COMMENT'
-              ? 'bg-sky-500 text-white border-sky-600 shadow-sm'
-              : 'bg-white border-sky-200 text-sky-900 hover:bg-sky-50'
-          }">
-            Thiếu góp ý (<span id="filter-count-needs-comment">${prog.needsComment}</span>)
-          </button>
-        </div>
-
-        ${publishedTime ? `<span class="text-xs text-slate-600">Bản dịch xuôi tổng hợp cập nhật lúc <strong class="text-sky-900">${publishedTime}</strong></span>` : ''}
-      </div>
 
       <!-- Bảng đánh giá 5 cột chuẩn -->
       ${filteredIds.length === 0 ? `
