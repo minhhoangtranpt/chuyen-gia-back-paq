@@ -185,6 +185,702 @@ function getSubmissionHistoryDoc(versionId) {
 }
 
 // ============================================================================
+// 3. TIỆN ÍCH CHUNG
+// ============================================================================
+function isAllowedCoordinatorEmail(email) {
+  return ALLOWED_COORDINATOR_EMAILS.includes(String(email || '').trim().toLowerCase());
+}
+
+function getUserEmail(user) {
+  if (!user) return '';
+  if (user.email) return String(user.email).trim().toLowerCase();
+  if (Array.isArray(user.providerData)) {
+    const withEmail = user.providerData.find(p => p && p.email);
+    if (withEmail) return String(withEmail.email).trim().toLowerCase();
+  }
+  return '';
+}
+
+function getMyExpertKey() {
+  if (state.currentUser && state.currentUser.id) return state.currentUser.id;
+  if (fbUser && fbUser.uid) return fbUser.uid;
+  return '';
+}
+
+function getOrderedItemIds() {
+  return Object.values(state.items)
+    .filter(i => i.id !== 'ATTRIBUTION')
+    .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999))
+    .map(i => i.id);
+}
+
+function getRubricItem(score) {
+  return SCORE_RUBRIC.find(r => r.score === Number(score)) || null;
+}
+
+function stripLeadingNumber(text) {
+  return String(text || '').replace(/^\s*\d+\.\s*/, '');
+}
+
+function toSentenceCase(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  return lower.replace(/\p{L}/u, (ch) => ch.toUpperCase());
+}
+
+function getDegreeAbbreviation(degree) {
+  const raw = String(degree || '').trim();
+  if (!raw) return '';
+  const match = raw.match(/\(([^)]+)\)/);
+  const abbr = (match ? match[1] : raw).trim();
+  if (!abbr) return '';
+  return abbr.endsWith('.') ? abbr : `${abbr}.`;
+}
+
+function formatFullNameWithDegree(name, degree = '') {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) return '';
+  const abbr = getDegreeAbbreviation(degree);
+  if (!abbr) return cleanName;
+  if (cleanName.toLowerCase().startsWith(abbr.toLowerCase())) return cleanName;
+  return `${abbr} ${cleanName}`;
+}
+
+function getTimestampMs(val) {
+  if (!val) return 0;
+  try {
+    if (typeof val.toDate === 'function') return val.toDate().getTime();
+    if (typeof val === 'object' && typeof val.seconds === 'number') return val.seconds * 1000;
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+  } catch (_) {
+    return 0;
+  }
+}
+
+function formatSavedTime(val) {
+  const ms = getTimestampMs(val);
+  if (!ms) return '';
+  try {
+    return new Date(ms).toLocaleString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  } catch (_) {
+    return '';
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function escapeAttr(str) {
+  return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const colors = {
+    success: 'bg-emerald-600 text-white',
+    error: 'bg-rose-600 text-white',
+    info: 'bg-sky-700 text-white'
+  };
+  const toast = document.createElement('div');
+  toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 max-w-md ${colors[type] || colors.info}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    setTimeout(() => toast.remove(), 300);
+  }, 4800);
+}
+
+// ============================================================================
+// 4. QUẢN LÝ MÀN HÌNH, ĐĂNG NHẬP GOOGLE & HỒ SƠ CHUYÊN GIA
+// ============================================================================
+function hideLoadingScreen() {
+  const loader = document.getElementById('loading-screen');
+  if (loader) loader.classList.add('hidden');
+}
+
+function showLoginScreen(errorMessage = '') {
+  hideLoadingScreen();
+  pendingProfileUser = null;
+  const setupEl = document.getElementById('profile-setup-screen');
+  if (setupEl) setupEl.classList.add('hidden');
+  const workEl = document.getElementById('workspace-wrapper');
+  if (workEl) workEl.classList.add('hidden');
+  const loginEl = document.getElementById('login-screen');
+  if (loginEl) loginEl.classList.remove('hidden');
+
+  const btn = document.getElementById('google-login-btn');
+  const btnText = document.getElementById('google-login-btn-text');
+  if (btn) btn.disabled = false;
+  if (btnText) btnText.textContent = 'Đăng nhập bằng Google';
+
+  const errBox = document.getElementById('login-error');
+  if (errBox) {
+    if (errorMessage) {
+      errBox.textContent = errorMessage;
+      errBox.classList.remove('hidden');
+    } else {
+      errBox.classList.add('hidden');
+    }
+  }
+}
+
+function showProfileSetupScreen(profileDraft) {
+  hideLoadingScreen();
+  pendingProfileUser = profileDraft;
+  const loginEl = document.getElementById('login-screen');
+  if (loginEl) loginEl.classList.add('hidden');
+  const workEl = document.getElementById('workspace-wrapper');
+  if (workEl) workEl.classList.add('hidden');
+  const setupEl = document.getElementById('profile-setup-screen');
+  if (setupEl) setupEl.classList.remove('hidden');
+
+  const nameEl = document.getElementById('setup-name');
+  if (nameEl) {
+    nameEl.value = (profileDraft && profileDraft.name) || '';
+    setTimeout(() => nameEl.focus(), 50);
+  }
+  const degreeEl = document.getElementById('setup-degree');
+  if (degreeEl) degreeEl.value = (profileDraft && profileDraft.degree) || '';
+  const specEl = document.getElementById('setup-specialty');
+  if (specEl) specEl.value = (profileDraft && profileDraft.specialty) || '';
+  const orgEl = document.getElementById('setup-org');
+  if (orgEl) orgEl.value = (profileDraft && profileDraft.org) || '';
+  const emailEl = document.getElementById('setup-email');
+  if (emailEl) emailEl.value = (profileDraft && profileDraft.email) || '';
+
+  const errEl = document.getElementById('setup-error');
+  if (errEl) errEl.classList.add('hidden');
+
+  const btnEl = document.getElementById('setup-submit-btn');
+  if (btnEl) {
+    btnEl.disabled = false;
+    btnEl.textContent = 'Xác nhận & Bắt đầu đánh giá';
+  }
+}
+
+function showWorkspace() {
+  hideLoadingScreen();
+  const loginEl = document.getElementById('login-screen');
+  if (loginEl) loginEl.classList.add('hidden');
+  const setupEl = document.getElementById('profile-setup-screen');
+  if (setupEl) setupEl.classList.add('hidden');
+  const workEl = document.getElementById('workspace-wrapper');
+  if (workEl) workEl.classList.remove('hidden');
+  updateHeaderUserBar();
+  renderExpertPage();
+}
+
+function updateHeaderUserBar() {
+  const nameEl = document.getElementById('user-display-name');
+  if (!nameEl || !state.currentUser) return;
+  const email = getUserEmail(fbUser) || state.currentUser.email || '';
+  const displayName = formatFullNameWithDegree(state.currentUser.name, state.currentUser.degree) || email || '—';
+  nameEl.innerHTML = `
+    <div class="text-xs font-bold text-sky-950 leading-tight">${escapeHtml(displayName)}</div>
+    ${email ? `<div class="text-[11px] font-mono text-sky-700 leading-tight">${escapeHtml(email)}</div>` : ''}
+  `;
+}
+
+function stopRealtimeListeners() {
+  activeUnsubscribers.forEach(fn => {
+    try { fn(); } catch (_) {}
+  });
+  activeUnsubscribers = [];
+}
+
+function formatGoogleAuthError(err) {
+  if (!err || !err.code) return 'Đăng nhập bằng Google thất bại. Vui lòng thử lại.';
+  switch (err.code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
+    case 'auth/operation-not-allowed':
+      return 'Phương thức đăng nhập bằng Google chưa được kích hoạt trên hệ thống.';
+    case 'auth/unauthorized-domain':
+      return 'Tên miền hiện tại chưa được cấp phép đăng nhập.';
+    case 'auth/network-request-failed':
+      return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
+    default:
+      return `Đăng nhập bằng Google thất bại (${err.code}).`;
+  }
+}
+
+async function handleGoogleLogin() {
+  const errBox = document.getElementById('login-error');
+  const btn = document.getElementById('google-login-btn');
+  const btnText = document.getElementById('google-login-btn-text');
+
+  if (!auth) {
+    showLoginScreen('Chưa kết nối được hệ thống xác thực.');
+    return;
+  }
+
+  if (errBox) errBox.classList.add('hidden');
+  if (btn) btn.disabled = true;
+  if (btnText) btnText.textContent = 'Đang kết nối Google...';
+
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    console.error('Google login error:', err);
+    if (err.code === 'auth/popup-blocked') {
+      try {
+        await signInWithRedirect(auth, provider);
+        return;
+      } catch (redirErr) {
+        console.error('Google redirect login error:', redirErr);
+        showLoginScreen(formatGoogleAuthError(redirErr));
+      }
+    } else {
+      showLoginScreen(formatGoogleAuthError(err));
+    }
+  }
+}
+
+function initExpertAuth() {
+  if (!firebaseConfig || !firebaseConfig.apiKey) {
+    isCloudConnected = false;
+    const notice = document.getElementById('firebase-config-notice');
+    if (notice) notice.classList.remove('hidden');
+    showLoginScreen();
+    return;
+  }
+
+  try {
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    isCloudConnected = true;
+
+    getRedirectResult(auth).catch((err) => {
+      console.error('Google redirect result error:', err);
+      showLoginScreen(formatGoogleAuthError(err));
+    });
+
+    let resolvedFirstAuth = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!resolvedFirstAuth) showLoginScreen();
+    }, 6000);
+
+    onAuthStateChanged(auth, async (user) => {
+      resolvedFirstAuth = true;
+      clearTimeout(fallbackTimer);
+
+      if (!user || user.isAnonymous) {
+        if (user && user.isAnonymous) {
+          try { await signOut(auth); } catch (_) {}
+        }
+        fbUser = null;
+        state.currentUser = null;
+        stopRealtimeListeners();
+        showLoginScreen();
+        return;
+      }
+
+      fbUser = user;
+      try {
+        await resolveExpertUserProfile(user);
+      } catch (err) {
+        console.error('Lỗi tải hồ sơ chuyên gia:', err);
+        showLoginScreen('Không thể đọc dữ liệu tài khoản từ hệ thống. Vui lòng kiểm tra kết nối và thử lại.');
+      }
+    });
+  } catch (err) {
+    console.error('Lỗi khởi tạo Firebase:', err);
+    isCloudConnected = false;
+    showLoginScreen();
+  }
+}
+
+async function resolveExpertUserProfile(user) {
+  const emailLower = getUserEmail(user);
+  const isAllowedCoordinator = isAllowedCoordinatorEmail(emailLower);
+  const snap = await getDocs(getAccountsCol());
+  const allAccounts = [];
+  snap.forEach(d => allAccounts.push({ id: d.id, ...d.data() }));
+
+  let matched = allAccounts.find(
+    a => a.id === user.uid || a.authUid === user.uid || (a.email && a.email.trim().toLowerCase() === emailLower)
+  );
+
+  if (!matched) {
+    showProfileSetupScreen({
+      id: user.uid,
+      authUid: user.uid,
+      email: emailLower,
+      role: isAllowedCoordinator ? 'coordinator' : 'expert',
+      name: user.displayName || '',
+      degree: '',
+      specialty: '',
+      org: '',
+      profileCompleted: false
+    });
+    return;
+  }
+
+  if (!isAllowedCoordinator && (matched.role === 'coordinator' || matched.role === 't12')) {
+    matched.role = 'expert';
+    try {
+      await setDoc(getAccountDoc(matched.id), { role: 'expert' }, { merge: true });
+    } catch (_) {}
+  }
+
+  if (matched.profileCompleted === false || !String(matched.name || '').trim()) {
+    showProfileSetupScreen({
+      ...matched,
+      role: isAllowedCoordinator ? 'coordinator' : (matched.role || 'expert'),
+      authUid: user.uid,
+      email: emailLower
+    });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  matched.authUid = user.uid;
+  matched.lastAccessAt = nowIso;
+  try {
+    await setDoc(getAccountDoc(matched.id), { authUid: user.uid, lastAccessAt: nowIso }, { merge: true });
+  } catch (_) {}
+
+  state.currentUser = matched;
+  state.filterMode = 'ALL';
+  startRealtimeListeners();
+  showWorkspace();
+}
+
+async function handleProfileSetupSubmit(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  if (!fbUser || !pendingProfileUser) {
+    showLoginScreen('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+    return;
+  }
+
+  const nameEl = document.getElementById('setup-name');
+  const degreeEl = document.getElementById('setup-degree');
+  const specEl = document.getElementById('setup-specialty');
+  const orgEl = document.getElementById('setup-org');
+  const errEl = document.getElementById('setup-error');
+  const btnEl = document.getElementById('setup-submit-btn');
+
+  const fullName = (nameEl ? nameEl.value : '').trim();
+  const degreeVal = (degreeEl ? degreeEl.value : '').trim();
+  const specialtyVal = (specEl ? specEl.value : '').trim();
+  const orgVal = (orgEl ? orgEl.value : '').trim();
+
+  if (!fullName) {
+    if (errEl) {
+      errEl.textContent = 'Vui lòng nhập đầy đủ họ và tên của bạn.';
+      errEl.classList.remove('hidden');
+    }
+    if (nameEl) nameEl.focus();
+    return;
+  }
+
+  if (errEl) errEl.classList.add('hidden');
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Đang lưu thông tin...';
+  }
+
+  const lockedEmail = getUserEmail(fbUser) || (pendingProfileUser.email || '').trim().toLowerCase();
+  const completedProfile = {
+    ...pendingProfileUser,
+    id: pendingProfileUser.id || fbUser.uid,
+    authUid: fbUser.uid,
+    email: lockedEmail,
+    role: isAllowedCoordinatorEmail(lockedEmail) ? 'coordinator' : 'expert',
+    name: fullName,
+    degree: degreeVal,
+    specialty: specialtyVal,
+    org: orgVal,
+    profileCompleted: true,
+    lastAccessAt: new Date().toISOString()
+  };
+
+  try {
+    if (db) {
+      await setDoc(getAccountDoc(completedProfile.id), completedProfile, { merge: true });
+    }
+    state.currentUser = completedProfile;
+    state.filterMode = 'ALL';
+    pendingProfileUser = null;
+    startRealtimeListeners();
+    showWorkspace();
+    showToast(`Chào mừng ${formatFullNameWithDegree(fullName, degreeVal)}!`, 'success');
+  } catch (err) {
+    console.error('Lỗi lưu thông tin chuyên gia lần đầu:', err);
+    if (errEl) {
+      errEl.textContent = 'Không thể lưu thông tin lên hệ thống. Vui lòng thử lại.';
+      errEl.classList.remove('hidden');
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'Xác nhận & Bắt đầu đánh giá';
+    }
+  }
+}
+
+function openProfileEditModal() {
+  if (!state.currentUser) return;
+  const nameEl = document.getElementById('edit-profile-name');
+  const degreeEl = document.getElementById('edit-profile-degree');
+  const specEl = document.getElementById('edit-profile-specialty');
+  const orgEl = document.getElementById('edit-profile-org');
+  const emailEl = document.getElementById('edit-profile-email');
+  const errEl = document.getElementById('edit-profile-error');
+  const btnEl = document.getElementById('edit-profile-submit-btn');
+
+  if (nameEl) nameEl.value = state.currentUser.name || '';
+  if (degreeEl) degreeEl.value = state.currentUser.degree || '';
+  if (specEl) specEl.value = state.currentUser.specialty || '';
+  if (orgEl) orgEl.value = state.currentUser.org || '';
+  if (emailEl) emailEl.value = getUserEmail(fbUser) || state.currentUser.email || '';
+  if (errEl) errEl.classList.add('hidden');
+  if (btnEl) {
+    btnEl.disabled = false;
+    btnEl.textContent = 'Lưu thông tin';
+  }
+  openModal('profile-edit-modal');
+  if (nameEl) setTimeout(() => nameEl.focus(), 50);
+}
+
+async function handleProfileEditSubmit(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  if (!state.currentUser || !isCloudReady()) {
+    showToast('Chưa kết nối máy chủ dữ liệu.', 'error');
+    return;
+  }
+
+  const nameEl = document.getElementById('edit-profile-name');
+  const degreeEl = document.getElementById('edit-profile-degree');
+  const specEl = document.getElementById('edit-profile-specialty');
+  const orgEl = document.getElementById('edit-profile-org');
+  const errEl = document.getElementById('edit-profile-error');
+  const btnEl = document.getElementById('edit-profile-submit-btn');
+
+  const fullName = (nameEl ? nameEl.value : '').trim();
+  const degreeVal = (degreeEl ? degreeEl.value : '').trim();
+  const specialtyVal = (specEl ? specEl.value : '').trim();
+  const orgVal = (orgEl ? orgEl.value : '').trim();
+
+  if (!fullName) {
+    if (errEl) {
+      errEl.textContent = 'Vui lòng nhập đầy đủ họ và tên của bạn.';
+      errEl.classList.remove('hidden');
+    }
+    if (nameEl) nameEl.focus();
+    return;
+  }
+
+  if (errEl) errEl.classList.add('hidden');
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Đang lưu...';
+  }
+
+  const accountId = state.currentUser.id || fbUser.uid;
+  const lockedEmail = getUserEmail(fbUser) || (state.currentUser.email || '').trim().toLowerCase();
+  const patch = {
+    name: fullName,
+    degree: degreeVal,
+    specialty: specialtyVal,
+    org: orgVal,
+    email: lockedEmail,
+    authUid: fbUser.uid,
+    profileCompleted: true
+  };
+
+  try {
+    await setDoc(getAccountDoc(accountId), patch, { merge: true });
+    state.currentUser = { ...state.currentUser, ...patch };
+
+    const myKey = getMyExpertKey();
+    const displayName = formatFullNameWithDegree(fullName, degreeVal) || lockedEmail;
+    try {
+      await setDoc(getExpertDraftDoc(myKey), {
+        expertId: myKey,
+        expertName: displayName,
+        expertEmail: lockedEmail
+      }, { merge: true });
+    } catch (_) {}
+
+    updateHeaderUserBar();
+    closeModal('profile-edit-modal');
+    showToast('Đã cập nhật thông tin cá nhân thành công.', 'success');
+  } catch (err) {
+    console.error('Lỗi cập nhật thông tin chuyên gia:', err);
+    if (errEl) {
+      errEl.textContent = 'Không thể lưu thông tin. Vui lòng thử lại.';
+      errEl.classList.remove('hidden');
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = 'Lưu thông tin';
+    }
+  }
+}
+
+async function handleLogout() {
+  clearTimeout(autoSaveTimer);
+  stopRealtimeListeners();
+  pendingProfileUser = null;
+  state.currentUser = null;
+  state.forwardSynthesis = null;
+  state.mySavedEval = {};
+  state.localEvalDrafts = {};
+  state.mySubmittedEvaluations = [];
+  try {
+    if (auth) await signOut(auth);
+  } catch (err) {
+    console.error('Sign out error:', err);
+  }
+  showLoginScreen();
+  showToast('Đã đăng xuất khỏi tài khoản.', 'info');
+}
+
+// ============================================================================
+// 5. ĐỒNG BỘ THỜI GIAN THỰC FIRESTORE (BẢN TỔNG HỢP & PHIẾU ĐÁNH GIÁ CÁ NHÂN)
+// ============================================================================
+function startRealtimeListeners() {
+  stopRealtimeListeners();
+  if (!db || !fbUser) return;
+
+  const myKey = getMyExpertKey();
+  const myEmail = getUserEmail(fbUser) || ((state.currentUser && state.currentUser.email) || '').trim().toLowerCase();
+
+  // 1. Lắng nghe hồ sơ cá nhân
+  const unsubMe = onSnapshot(
+    getAccountDoc(myKey),
+    (snap) => {
+      if (snap.exists()) {
+        state.currentUser = { id: snap.id, ...snap.data() };
+        updateHeaderUserBar();
+      }
+    },
+    (err) => console.error('Account snapshot error:', err)
+  );
+
+  // 2. Lắng nghe danh sách mục gốc Back-PAQ-10
+  const unsubItems = onSnapshot(
+    getItemsCol(),
+    (snap) => {
+      snap.forEach(d => {
+        const id = d.id;
+        const incoming = d.data();
+        if (state.items[id]) {
+          state.items[id] = { ...state.items[id], ...incoming };
+        } else {
+          state.items[id] = {
+            id,
+            order: incoming.order ?? Object.keys(state.items).length,
+            group: incoming.group || 'CUSTOM',
+            groupLabel: incoming.groupLabel || 'Mục bổ sung',
+            source: incoming.source || '',
+            ...incoming
+          };
+        }
+      });
+      if (state.currentUser) smartRefreshUI();
+    },
+    (err) => console.error('Items snapshot error:', err)
+  );
+
+  // 3. Lắng nghe Bản dịch xuôi tổng hợp do Điều phối viên đồng bộ sang
+  const unsubSynthesis = onSnapshot(
+    getForwardSynthesisDoc(),
+    (snap) => {
+      state.forwardSynthesis = snap.exists() ? (snap.data() || null) : null;
+      if (state.currentUser) smartRefreshUI();
+    },
+    (err) => console.error('Forward synthesis snapshot error:', err)
+  );
+
+  // 4. Lắng nghe bản nháp đánh giá của chính chuyên gia
+  const unsubDraft = onSnapshot(
+    getExpertDraftDoc(myKey),
+    (snap) => {
+      state.mySavedEval = (snap.exists() && snap.data().forward) ? { ...snap.data().forward } : {};
+      if (state.currentUser) smartRefreshUI();
+    },
+    (err) => console.error('My expert draft snapshot error:', err)
+  );
+
+  // 5. Lắng nghe lịch sử phiếu đánh giá đã gửi của chính chuyên gia
+  const unsubHistory = onSnapshot(
+    getSubmissionHistoryCol(),
+    (snap) => {
+      const list = [];
+      snap.forEach(d => {
+        const rec = { id: d.id, ...d.data() };
+        const rk = String(rec.roleKey || '').trim().toLowerCase();
+        if (rk !== 'expert_forward' && rk !== 'expert') return;
+
+        const recEmail = String(rec.submittedByEmail || '').trim().toLowerCase();
+        const isMine =
+          (rec.expertKey && (rec.expertKey === myKey || rec.expertKey === fbUser.uid)) ||
+          (rec.submittedByUid && rec.submittedByUid === fbUser.uid) ||
+          (recEmail && myEmail && recEmail === myEmail);
+
+        if (isMine) list.push(rec);
+      });
+      list.sort((a, b) => getTimestampMs(b.serverTimestamp || b.submittedAt) - getTimestampMs(a.serverTimestamp || a.submittedAt));
+      state.mySubmittedEvaluations = list;
+
+      if (state.currentUser) {
+        smartRefreshUI();
+        const modal = document.getElementById('submitted-preview-modal');
+        if (modal && !modal.classList.contains('hidden')) {
+          renderSubmittedModalContent();
+        }
+      }
+    },
+    (err) => console.error('Submission history snapshot error:', err)
+  );
+
+  activeUnsubscribers = [unsubMe, unsubItems, unsubSynthesis, unsubDraft, unsubHistory];
+}
+
+function smartRefreshUI() {
+  const activeEl = document.activeElement;
+  const isTyping = activeEl && (activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT');
+  if (!isTyping) {
+    renderExpertPage();
+    return;
+  }
+  document.querySelectorAll('[data-bind-eval]').forEach(el => {
+    if (el === activeEl) return;
+    const itemId = el.getAttribute('data-bind-eval');
+    if (!(state.localEvalDrafts[itemId] && 'comment' in state.localEvalDrafts[itemId])) {
+      const savedComment = getSavedEvalEntry(itemId).comment || '';
+      if (el.value !== savedComment) {
+        el.value = savedComment;
+        autoResizeTextarea(el);
+      }
+    }
+  });
+  updateLiveEvaluationSummaryUI();
+}
+
+// ============================================================================
 // 6. NGUỒN BẢN DỊCH XUÔI TỔNG HỢP TỪ ĐIỀU PHỐI VIÊN (CHỈ HIỆN KHI ĐÃ ĐỒNG BỘ)
 // ============================================================================
 function hasPublishedForwardSynthesis() {
